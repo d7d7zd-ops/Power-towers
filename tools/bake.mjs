@@ -55,59 +55,66 @@ function randomPlan(lv, R, paths) {
     const fresh = [...sink, ...rel].filter(b => !powered.has(b)); const pool = fresh.length && R() < .8 ? fresh : [...sink, ...rel]; const b = pool[(R() * pool.length) | 0]; if (b !== undefined && add(a, b)) powered.add(b); }
   return { w: plan, dyn: lv.juggle ? R() < .85 : R() < .25 };
 }
+const sinkOK = n => n.def.sink && n.type !== 'laser';
+const score = (s, r) => (s.state === 'win' ? 1000 : 0) + s.lives * 60 + s.kills / s.total * 200;
+// 挂机：开局接好最多的线，之后一根手指都不动
+export function idle(lv, plan, fast = true) { const s = new Sim(lv, 7), N = s.nodes, dt = fast ? 1 / 20 : 1 / 30; for (const [a, b] of plan.w) s.connect(N[a], N[b]); s.started = true; let g = 0; while (s.state === 'play' && g++ < 9000) { s.step(dt); s.events.length = 0; } return { win: s.state === 'win', lives: s.lives, score: score(s) }; }
+// 会玩的人：每 0.55 秒最多一个动作；看见电线红了就剪，再把线甩给有怪、没在歇的电器
 export function play(lv, plan, seed = 7, fast = false) {
-  const s = new Sim(lv, seed), N = s.nodes, dt = fast ? 1 / 20 : 1 / 30; let next = 0, cool = 0; const off = new Map();
-  const put = ([a, b]) => s.connect(N[a], N[b]);
-  plan.w.forEach(p => { if (N[p[0]].type !== 'cup' || !['laser'].includes(N[p[1]].type)) put(p); });
-  const T = n => s.enemies.filter(e => e.s > .5 && Math.hypot(e.x - n.x, e.z - n.z) < n.def.range + .3);
+  const s = new Sim(lv, seed), N = s.nodes, dt = fast ? 1 / 20 : 1 / 30, R = rng(seed + 99); let next = 0, first = null, acts = 0;
+  const fix = plan.w.filter(([a, b]) => !N[b].def.sink || N[a].type === 'switch' || N[b].type === 'laser' || N[b].type === 'finale'), src = plan.w.filter(p => !fix.includes(p)).map(p => p[0]);
+  const has = (a, b) => s.wires.find(w => w.a === a && w.b === b), T = n => s.targets(n, n.def.range).length;
+  const want = n => n.rest > 0 || n.trip > 0 || n.heat > 60 ? -1 : (T(n) * 2 + s.enemies.filter(e => e.s > 0.3 && Math.hypot(e.x - n.x, e.z - n.z) < n.def.range + 1.6).length) * (n.type === 'woofer' || n.type === 'fridge' ? 0.8 : 1) + 0.1;
   let guard = 0;
-  while (s.state === 'play' && guard++ < 9000 && !(fast && s.lives < 4)) {
-    s.step(dt); s.events.length = 0; next -= dt; if (next > 0) continue; next = .55; // 约人类手速：每 0.55 秒一个动作
-    if (!s.started) { s.started = true; }
-    let act = false;
-    for (const n of N) if (!act && n.type === 'switch') { const o = [...n.out].sort((p, q) => p.b.x - q.b.x); if (o.length === 2) { const c = o.map(w => w.b.def.sink ? T(w.b).length : 0); const k = c[0] >= c[1] ? 0 : 1; if (c[0] !== c[1] && k !== n.side) { s.toggle(n); act = true; } } }
-    for (const p of plan.w) { if (act) break; const a = N[p[0]], b = N[p[1]], w = s.wires.find(w => w.a === a && w.b === b);
-      if (a.type === 'cup' && b.type === 'laser') { const big = s.enemies.reduce((m, e) => e.s > 2 ? m + e.hp : m, 0); const want = (a.store.length >= 38 && big > 150) || (w && a.store.length > 3); if (want !== !!w) { want ? put(p) : s.cut(w); act = true; } }
-      else if (w && b.heat > 88 && b.trip <= 0) { s.cut(w); off.set(p, s.t + 1.6); act = true; }
-      else if (!w && !(off.get(p) > s.t) && !plan.dyn) { act = !put(p).err; } }
-    if (!act && plan.dyn) { // 杂耍：把没用的线甩到最需要的电器
-      const S = N.filter(n => n.def.sink && n.type !== 'finale' && n.type !== 'laser').map(n => ({ n, v: T(n).length * (n.type === 'confetti' ? 1.4 : n.type === 'woofer' ? .7 : 1) * (n.charge / n.def.need > .6 ? 1.3 : 1) })).sort((a, b) => b.v - a.v);
-      const idle = s.wires.find(w => w.b.def.sink && !T(w.b).length); const tgt = S.find(q => q.v > 0 && !q.n.in.length && q.n.heat < 85);
-      if (tgt) { if (s.wires.length < lv.wires) { const src = N.filter(n => n.live && n.def.out && n.out.length < n.def.out).sort((a, b) => (crossesPath(s.paths, a, tgt.n) - crossesPath(s.paths, b, tgt.n)) || a.out.length - b.out.length)[0]; if (src) s.connect(src, tgt.n); } else if (idle) s.move(idle, tgt.n); }
-    }
+  while (s.state === 'play' && guard++ < 9000 && !(fast && s.lives < 3)) {
+    s.step(dt); s.events.length = 0; next -= dt; if (next > 0) continue; next = s.wave < 0 ? 0.05 : 0.55; s.started = true;
+    const act = () => {
+      let hot = null; for (const w of s.wires) if (w.b.def.sink && w.b.def.heat && w.b.trip <= 0 && w.b.heat >= 70 + R() * 14 && (!hot || w.b.heat > hot.b.heat)) hot = w; if (hot) { s.cut(hot); return 1; }
+      for (const n of N) if (n.type === 'prism' && n.heat > 88 && n.trip <= 0 && n.in[0]) { s.cut(n.in[0]); return 1; }
+      for (const n of N) if (n.type === 'switch' && n.out.length === 2) { const o = [...n.out].sort((p, q) => p.b.x - q.b.x), c = o.map(w => w.b.def.sink ? want(w.b) : 0), k = c[0] >= c[1] ? 0 : 1; if (Math.abs(c[0] - c[1]) > 1 && k !== n.side) { s.toggle(n); return 1; } }
+      for (const [i, j] of fix) { const a = N[i], b = N[j], w = has(a, b);
+        if (a.type === 'cup' && b.type === 'laser') { const big = s.enemies.reduce((m, e) => e.s > 2 ? m + e.hp : m, 0), go = (a.store.length >= 38 && big > 100) || (w && a.store.length > 3); if (go && !w) { if (!s.connect(a, b).err) return 1; } else if (!go && w) { s.cut(w); return 1; } }
+        else if (!w && !(b.rest > 0) && !(b.trip > 0) && b.heat < 60) { if (!s.connect(a, b).err) return 1; } }
+      const cnt = {}; for (const i of src) cnt[i] = (cnt[i] || 0) + 1;
+      const best = N.filter(n => sinkOK(n) && n.type !== 'finale' && !n.in.length).map(n => ({ n, v: want(n) })).sort((a, b) => b.v - a.v)[0];
+      if (best && best.v > 0) { for (const i in cnt) { const a = N[i]; if (a.out.filter(w => !fix.some(f => N[f[0]] === w.a && N[f[1]] === w.b)).length < cnt[i] && s.wires.length < lv.wires && !s.connect(a, best.n).err) return 1; }
+        for (const w of s.wires) if (sinkOK(w.b) && w.b.type !== 'finale' && w.a.type !== 'switch' && (T(w.b) === 0 || w.b.rest > 0) && best.v > 1.5 && w.b.heat < 45 && !s.move(w, best.n).err) return 1; }
+      return 0; };
+    const k = act(); acts += s.wave >= 0 ? k : 0; if (!first && s.wave >= 0) first = s.wires.map(w => [w.a.id, w.b.id]);
   }
-  const left = s.enemies.reduce((a, e) => a + e.hp / e.max, 0) + (s.total - s.kills);
-  return { win: s.state === 'win', lives: s.lives, t: s.t, score: (s.state === 'win' ? 1000 : 0) + s.lives * 60 + s.kills / s.total * 200 - left };
+  return { win: s.state === 'win', lives: s.lives, t: s.t, score: score(s), first, acts, combo: s.maxCombo };
 }
-export function solve(lv, seed, budget = 70) {
+export function solve(lv, seed, budget, run = p => play(lv, p, 7, true), need = 4) {
   const R = rng(seed), paths = buildPaths(lv.path, lv.flip); let best = null;
-  const test = p => { const r = play(lv, p, 7, true); if (!best || r.score > best.r.score) best = { p, r }; };
-  for (let i = 0; i < budget && !(best && best.r.lives === 5 && best.r.win); i++) { if (best && i > budget * .5) { const q = randomPlan(lv, R, paths); const keep = best.p.w.filter(() => R() < .7); const seen = new Set(keep.map(String)); test({ w: [...keep, ...q.w.filter(x => !seen.has(String(x)))].slice(0, lv.wires), dyn: R() < .8 ? best.p.dyn : !best.p.dyn }); } else test(randomPlan(lv, R, paths)); }
+  for (let i = 0; i < budget; i++) { const p = randomPlan(lv, R, paths), r = run(p); if (!best || r.score > best.r.score) best = { p, r }; if (r.win && r.lives >= need) break; }
   return best;
 }
+const limit = (lv, f, n = 7) => { let lo = 0, hi = 12, plan = null; for (let k = 0; k < n; k++) { const m = k === 0 ? 1 : lo ? Math.min((lo + hi) / 2, lo * 2) : hi / 2; lv.hp = m; const b = f(k); if (b) { lo = m; plan = b.p; } else hi = m; } return { lo, plan }; };
 export function bakeOne(i) {
-  const sp = SPECS[i], lv = { ...sp, nodes: layout(sp, i + 1), waves: parseWaves(sp.waves), hp: 1 }; delete lv.pin;
+  const sp = SPECS[i], lv = { ...sp, nodes: layout(sp, i + 1), waves: parseWaves(sp.waves), hp: 1 };
   lv.hasColor = lv.nodes.some(n => n.c || (n.arms && n.arms.some(c => 'rby'.includes(c))));
-  const ease = .38 + .28 * i / 49; let lo, plan;   // 机器人极限 lo；玩家难度取 38%（前期）→ 66%（后期）
+  const ease = .42 + .26 * i / 49; let A, I, hp;
   for (let round = 0; round < 4; round++) {
-    lo = 0; let hi = 12; plan = null;
-    for (let k = 0; k < 7; k++) { const m = k === 0 ? 1.5 : lo ? Math.min((lo + hi) / 2, lo * 2) : hi / 2; lv.hp = m; const b = solve(lv, 100 + i * 7 + k, 50); if (b.r.win && b.r.lives >= 4) { lo = m; plan = b.p; } else hi = m; }
-    lv.hp = +Math.min(2.4, lo * ease).toFixed(3);
-    // 血量倍率保持在 0.55~1.7：同一种怪在各关手感一致，难度主要靠数量
-    const k = lv.hp > 1.7 ? 1.45 : lv.hp < .55 && i > 0 ? .7 : 0; if (!k || round === 3) break;
-    for (const w of lv.waves) for (const g of w) if (g.type !== 'boss') { g.n = Math.max(1, Math.round(g.n * k)); if (k > 1) g.gap = +(g.gap * .82).toFixed(2); }
+    A = limit(lv, k => { const b = solve(lv, 100 + i * 7 + k, 26); return b.r.win && b.r.lives >= 4 && b; });
+    I = limit(lv, k => { const b = solve(lv, 300 + i * 7 + k, 30, p => idle(lv, p), 1); return b.r.win && b; });
+    // 会玩的人留有余量，挂机的人一定守不住
+    hp = i < 3 ? A.lo * .42 : Math.max(A.lo * ease, Math.min(I.lo * 1.2, A.lo * .85));
+    const k = hp > 1.7 ? 1.4 : hp < .5 && i > 1 ? .72 : 0; if (!k || round === 3) break;
+    for (const w of lv.waves) for (const g of w) if (g.type !== 'boss') { g.n = Math.max(1, Math.round(g.n * k)); if (k > 1) g.gap = +(g.gap * .84).toFixed(2); }
   }
-  // 硬校验：示范解在正式步长下至少剩 4 盏灯，否则重新找解，再不行就降血量
-  let ver = play(lv, plan || { w: [] });
-  for (let k = 0; k < 12 && !(ver.win && ver.lives >= 4); k++) { const b = solve(lv, 900 + i * 13 + k, 60); const v = play(lv, b.p); if (v.win && v.lives >= 4) { plan = b.p; ver = v; } else if (k % 2) { lv.hp = +(lv.hp * .86).toFixed(3); ver = play(lv, plan || b.p); } }
-  lv.plan = plan?.w; lv.dyn = !!plan?.dyn;
-  return { i, lv, lo, ver };
+  lv.hp = +Math.min(2.6, hp).toFixed(3); let plan = A.plan, ver = plan ? play(lv, plan) : { win: false };
+  for (let k = 0; k < 14 && !(ver.win && ver.lives >= 3); k++) { const b = solve(lv, 900 + i * 13 + k, 30), v = play(lv, b.p); if (v.win && v.lives >= 3) { plan = b.p; ver = v; } else if (k % 2) lv.hp = +(lv.hp * .93).toFixed(3); }
+  const lazyRun = () => solve(lv, 777 + i, 90, p => idle(lv, p), 1).r; let lazy = lazyRun();
+  for (let k = 0; k < 14 && i >= 3 && lazy.win; k++) { // 挂机还能赢 → 加难，直到只有动手才守得住
+    const old = lv.hp; lv.hp = +(old * 1.09).toFixed(3); let v = play(lv, plan); for (let q = 0; q < 8 && !(v.win && v.lives >= 3); q++) { const b = solve(lv, 3000 + i * 17 + k * 9 + q, 30); v = play(lv, b.p); if (v.win && v.lives >= 3) plan = b.p; }
+    if (!(v.win && v.lives >= 3)) { lv.hp = old; break; } ver = v; lazy = lazyRun(); }
+  lv.bot = plan?.w; lv.plan = ver.first; return { i, lv, A: A.lo, I: I.lo, ver, lazy };
 }
 if (!isMainThread) { if (workerData?.bake) for (const i of workerData.list) parentPort.postMessage(bakeOne(i)); }
 else if (process.argv[1].endsWith('bake.mjs')) {
   const pick = process.argv.slice(2).map(n => n - 1), all = pick.length ? pick : SPECS.map((_, i) => i), file = new URL('../src/levels.data.js', import.meta.url);
   const out = pick.length ? [...(await import(file)).LEVELS] : []; const W = Math.min(os.cpus().length, all.length); let done = 0;
   for (let w = 0; w < W; w++) new Worker(new URL(import.meta.url), { workerData: { bake: 1, list: all.filter((_, k) => k % W === w) } }).on('message', r => {
-    out[r.i] = r.lv; console.log(`#${r.i + 1} ${r.lv.name}  极限hp×${r.lo.toFixed(2)} → ${r.lv.hp}  ${r.ver.win ? '✓' : '✗'} 灯${r.ver.lives} ${r.ver.t.toFixed(0)}s`);
+    out[r.i] = r.lv; console.log(`#${r.i + 1} ${r.lv.name} 极限${r.A.toFixed(2)} 挂机${r.I.toFixed(2)} → ${r.lv.hp} ${r.ver.win ? '✓' : '✗'}灯${r.ver.lives} ${r.ver.t.toFixed(0)}s 操作${(r.ver.acts / r.ver.t * 60).toFixed(0)}/分 连${r.ver.combo} ${r.lazy.win ? '挂机能赢!' : '挂机输'}`);
     done++; fs.writeFileSync(file, '// 由 tools/bake.mjs 生成，请改 specs.js 后重新 bake\nexport const LEVELS = [\n' + out.filter(Boolean).map(l => JSON.stringify(l)).join(',\n') + '\n];\n'); });
 }

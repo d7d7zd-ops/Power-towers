@@ -1,5 +1,5 @@
 import './style.css'; import * as THREE from 'three';
-import { LEVELS } from './levels.data.js'; import { CHAPTERS } from './specs.js'; import { NODE, ENEMY } from './config.js'; import { Sim } from './sim.js'; import { crossesPath } from './paths.js';
+import { LEVELS } from './levels.data.js'; import { CHAPTERS } from './specs.js'; import { NODE, ENEMY, FINISH } from './config.js'; import { Sim } from './sim.js'; import { crossesPath } from './paths.js';
 import { Stage, THEMES } from './gfx/stage.js'; import { FX } from './gfx/fx.js'; import { View, bez } from './gfx/view.js'; import { Audio } from './audio.js'; import { NODE_TIP, ENEMY_TIP } from './text.js';
 const $ = i => document.getElementById(i), Q = new URLSearchParams(location.search);
 const KEY = 'power-towers-v1'; let save = { stars: {}, seen: {}, all: false, mute: false }; try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* 无存储也能玩 */ }
@@ -36,8 +36,8 @@ $('pause').onclick = () => { if (ended) return; paused = true; audio.sfx('ui'); 
 const STAR = '<path d="M50 8l12 27 29 3-22 19 7 29-26-15-26 15 7-29L9 38l29-3z"/>';
 function dialog(t, p, btns, stars) { $('box').innerHTML = (stars === undefined ? '' : `<div class="stars">${[1, 2, 3].map(k => `<svg viewBox="0 0 100 100" class="${k <= stars ? 'on' : ''}">${STAR}</svg>`).join('')}</div>`) + `<h2>${t}</h2><p>${p}</p><div class="bt">${btns.map(b => `<button class="${b[0]}">${b[1]}</button>`).join('')}</div>`; $('box').querySelectorAll('button').forEach((b, i) => { b.onclick = () => { audio.sfx('ui'); btns[i][2](); }; }); $('dlg').hidden = false; }
 function finish(win) {
-  if (win) { const s = sim.stars; save.stars[lv] = Math.max(save.stars[lv] || 0, s); persist(); for (let i = 0; i < s; i++) setTimeout(() => audio.sfx('star', i), 200 + i * 300); const last = lv === LEVELS.length - 1; dialog(['', '好险！', '亮啦！', '全场嗨翻！'][s], s === 3 ? '总闸一根毛都没少' : `总闸还剩 ${sim.lives} 盏灯`, [['big', last ? '回到地图' : '下一关', () => last ? select() : startLevel(lv + 1)], ['mid', '再玩一次', () => startLevel(lv)], ['mid', '选关', select]], s); }
-  else dialog('总闸被搬走了', `打跑了 ${sim.kills} 只，还差一点点`, [['big', '再来一次', () => startLevel(lv)], ['mid', '给点提示', () => { startLevel(lv); hintPlan = true; }], ['mid', '选关', select]]);
+  if (win) { const s = sim.stars; save.stars[lv] = Math.max(save.stars[lv] || 0, s); persist(); for (let i = 0; i < s; i++) setTimeout(() => audio.sfx('star', i), 200 + i * 300); const last = lv === LEVELS.length - 1; dialog(['', '好险！', '亮啦！', '全场嗨翻！'][s], `完美剪线 ${sim.perfects} 次，最高 ${sim.maxCombo} 连击<br>${s === 3 ? '总闸一根毛都没少' : `总闸还剩 ${sim.lives} 盏灯`}`, [['big', last ? '回到地图' : '下一关', () => last ? select() : startLevel(lv + 1)], ['mid', '再玩一次', () => startLevel(lv)], ['mid', '选关', select]], s); }
+  else dialog('总闸被搬走了', sim.perfects < 3 ? '电线烧红时剪断，电器会放大招' : `打跑了 ${sim.kills} 只，还差一点点`, [['big', '再来一次', () => startLevel(lv)], ['mid', '给点提示', () => { startLevel(lv); hintPlan = true; }], ['mid', '选关', select]]);
 }
 function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = 2; }
 function spool() { const n = sim.level.wires, u = sim.wires.length; if ($('spool').childElementCount !== n) $('spool').innerHTML = '<i></i>'.repeat(n); [...$('spool').children].forEach((e, i) => e.classList.toggle('used', i >= n - u)); }
@@ -74,24 +74,29 @@ function swipe(ax, ay, bx, by) { const O = {}; for (const w of [...sim.wires]) {
 
 // ---------- 引导 ----------
 function hints() {
-  let h = null; const N = sim.nodes, L = sim.level; if (!ptr && !ended) {
+  let h = null; const N = sim.nodes, L = sim.level; teach = false; if (!ptr && !ended) {
+    const cutH = w => { const mx = (w.a.x + w.b.x) / 2, mz = (w.a.z + w.b.z) / 2, dx = w.b.x - w.a.x, dz = w.b.z - w.a.z, k = Math.hypot(dx, dz); return { ax: mx + dz / k * 1.5, az: mz - dx / k * 1.5, bx: mx - dz / k * 1.5, bz: mz + dx / k * 1.5, cut: 1 }; };
+    // 头几次烧红：时间变慢，手把手教趁红剪线
+    if ((save.seen.fin || 0) < 2) { const w = sim.wires.find(w => w.b.def.sink && w.b.heat >= 80 && w.b.trip <= 0); if (w) { h = cutH(w); teach = true; if (toastT < 0.5) toast('电线红了！一刀划断，放大招'); } }
     const conn = (a, b) => ({ ax: a.x, az: a.z, bx: b.x, bz: b.z });
-    if (L.tut === 'connect' && !sim.wires.length) h = conn(N[0], N[1]);
-    if (L.tut === 'cut') { if (tutStep === 0) { if (!sim.wires.length) h = conn(N[0], N[1]); else tutStep = 1; } if (tutStep === 1 && !sim.wires.length) tutStep = 2; if (tutStep === 1 && sim.wave >= 1) { const w = sim.wires[0], mx = (w.a.x + w.b.x) / 2, mz = (w.a.z + w.b.z) / 2, dx = w.b.x - w.a.x, dz = w.b.z - w.a.z, k = Math.hypot(dx, dz); h = { ax: mx + dz / k * 1.5, az: mz - dx / k * 1.5, bx: mx - dz / k * 1.5, bz: mz + dx / k * 1.5, cut: 1 }; } if (tutStep === 2) { if (sim.wires.length) tutStep = 3; else h = conn(N[0], N[2]); } }
+    if (!h && L.tut === 'connect' && !sim.wires.length && !(N[1].rest > 0)) h = conn(N[0], N[1]);
+    if (!h && !sim.wires.length && L.tut === 'cut') h = conn(N[0], [N[1], N[2]].sort((a, b) => sim.targets(b, 3.5).length - sim.targets(a, 3.5).length).find(n => !(n.rest > 0)) || N[1]);
     if (hintPlan && !h) { const q = L.plan.find(([a, b]) => !sim.wires.some(w => w.a === N[a] && w.b === N[b])); if (q && sim.wires.length < L.wires) h = conn(N[q[0]], N[q[1]]); else if (!q) hintPlan = false; } }
   view.hint = h; const el = $('hand'); el.toggleAttribute('hidden', !h || !view.hand); if (h && view.hand) { const s = toScreen(view.hand.x, 0.6, view.hand.z); el.style.transform = `translate(${s.x - 20}px,${s.y - 2}px)`; el.style.opacity = view.hand.a; }
 }
 // ---------- 主循环 ----------
-let last = 0, ft = 16, warm = 0, sinceQ = 0;
+let demoT = 1, teach = false, last = 0, ft = 16, warm = 0, sinceQ = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = Math.min(1, (now - last) / 1000 || 0.016), raw = Math.min(0.1, real); last = now; const dt = Math.min(raw, 0.05); if (paused || document.hidden) { if (paused) stage.render(); return; }
   // 自适应画质
   if (!Q.has('q')) { warm += raw; if (warm > 2.5) { ft += (raw * 1000 - ft) * 0.04; sinceQ += raw; if (ft > 23 && sinceQ > 2.5 && stage.quality < 3) { stage.setQuality(stage.quality + 1); fx.k = [1, 0.8, 0.6, 0.45][stage.quality]; sinceQ = 0; ft = 16; } } }
-  if (view.slow > 0) view.slow -= dt; const sp = (mode === 'play' ? speed : 1) * (view.slow > 0 ? 0.3 : 1); acc += dt * sp; let g = 0; while (acc >= 1 / 60 && g++ < 8) { sim.step(1 / 60); acc -= 1 / 60; } if (g >= 8) acc = 0;
+  if (view.slow > 0) view.slow -= dt; const sp = (mode === 'play' ? speed : 1) * (view.slow > 0 ? 0.3 : 1) * (teach ? 0.12 : 1); acc += dt * sp; let g = 0; while (acc >= 1 / 60 && g++ < 8) { sim.step(1 / 60); acc -= 1 / 60; } if (g >= 8) acc = 0;
+  if (view.quiet && (demoT -= dt) < 0) { demoT = 0.6; const hot = sim.wires.find(w => w.b.def.sink && w.b.heat > 80); if (hot) sim.cut(hot); else for (const n of sim.nodes) if (n.def.sink && !n.in.length && !(n.rest > 0) && n.trip <= 0) { const a = sim.nodes.filter(q => q.live && q.def.out > q.out.length).pop(); if (a && !sim.connect(a, n).err) break; } } // 菜单背景自己会玩
   if (view.quiet) for (const e of sim.events) e.type !== 'win' || (e.type = '-');
   const evs = view.update(dt * (view.slow > 0 ? 0.4 : 1), audio.beat()); audio.layer = view.awake * (sim.enemies.length ? 1 : 0.75);
   if (mode === 'play') { track(); hints();
-    for (const e of evs) { if (e.type === 'wave') { [...$('waves').children].forEach((w, i) => { w.classList.toggle('now', i === e.i); w.classList.toggle('done', i < e.i); }); } if (e.type === 'spawn' && !save.seen['e_' + e.e.type]) { save.seen['e_' + e.e.type] = 1; persist(); if (e.e.type !== 'imp') cards.push([ENEMY[e.e.type].name, ENEMY_TIP[e.e.type]]); } if (e.type === 'cut' || e.type === 'connect') spool(); if (e.type === 'trip' && !save.seen.trip) { save.seen.trip = 1; persist(); toast('过热跳闸！脸红时快划断喘口气'); } if (e.type === 'connect' && e.w.cross && !save.seen.cross) { save.seen.cross = 1; persist(); toast('横穿小路的线会被啃'); } if (e.type === 'win' || e.type === 'lose') { ended = e.type === 'win' ? 2.6 : 1.6; if (ptr) { view.endDrag(); ptr = null; } if (e.type === 'win') [...$('waves').children].forEach(w => w.className = 'done'); } }
+    { const c = $('combo'); c.classList.toggle('on', sim.combo > 1); if (sim.combo > 1) c.lastElementChild.style.transform = `scaleX(${Math.max(0, sim.comboT / FINISH.comboT)})`; }
+    for (const e of evs) { if (e.type === 'finish') { if (e.perfect) { save.seen.fin = (save.seen.fin || 0) + 1; persist(); $('combo').firstElementChild.textContent = '×' + e.combo; $('combo').classList.remove('hit'); void $('combo').offsetWidth; $('combo').classList.add('hit'); } toastT = 0.01; } if (e.type === 'wave') { [...$('waves').children].forEach((w, i) => { w.classList.toggle('now', i === e.i); w.classList.toggle('done', i < e.i); }); } if (e.type === 'spawn' && !save.seen['e_' + e.e.type]) { save.seen['e_' + e.e.type] = 1; persist(); if (e.e.type !== 'imp') cards.push([ENEMY[e.e.type].name, ENEMY_TIP[e.e.type]]); } if (e.type === 'cut' || e.type === 'connect') spool(); if (e.type === 'trip' && !save.seen.trip) { save.seen.trip = 1; persist(); toast('烧过头跳闸了！下次红了就剪'); } if (e.type === 'connect' && e.w.cross && !save.seen.cross) { save.seen.cross = 1; persist(); toast('横穿小路的线会被啃'); } if (e.type === 'win' || e.type === 'lose') { ended = e.type === 'win' ? 2.6 : 1.6; if (ptr) { view.endDrag(); ptr = null; } if (e.type === 'win') [...$('waves').children].forEach(w => w.className = 'done'); } }
     cardT -= real; if (cardT < 0.4) $('card').classList.remove('on'); if (cardT <= 0 && cards.length) { const [a, b] = cards.shift(); $('card').innerHTML = `<b>${a}</b><span>${b}</span>`; $('card').classList.add('on'); cardT = 4.2; } if (toastT > 0 && (toastT -= real) <= 0) $('toast').classList.remove('on');
     if (ended > 0 && (ended -= real) <= 0) { ended = -1; finish(sim.state === 'win'); }
   } else { $('hand').setAttribute('hidden', ''); if (view.quiet && sim.state !== 'play') load(42, true); }
