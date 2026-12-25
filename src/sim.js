@@ -1,8 +1,9 @@
 // 纯逻辑模拟：不依赖 three / DOM，可在 node 里跑机器人验证关卡。
-import { NODE, ENEMY, MIX, HOT, HOT_BONUS, TRIP_TIME, ORB_SPEED, BURST_SPEED, MAX_LV, FINISH } from './config.js';
+import { NODE, ENEMY, MIX, HEAT, FAN, TRIP_TIME, ORB_SPEED, BURST_SPEED, MAX_LV, FINISH } from './config.js';
 import { buildPaths, segDist, segCross, crossesPath } from './paths.js';
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const heatMul = n => n.heat >= HEAT.red ? HEAT.rMul : n.heat >= HEAT.yellow ? HEAT.yMul : 1;
 const hyp = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export class Sim {
@@ -19,7 +20,7 @@ export class Sim {
     this.lamps = this.nodes.filter(n => n.type === 'lamp');
     this.wires = []; this.enemies = []; this.shots = []; this.events = []; this.uid = 1;
     this.lives = 5; this.wave = -1; this.waveT = 0; this.queue = []; this.started = false; this.prep = level.prep ?? 5;
-    this.state = 'play'; this.kills = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.perfects = 0;
+    this.state = 'play'; this.kills = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.fans = level.fans ?? 0; this.perfects = 0;
     this.total = level.waves.reduce((a, w) => a + w.reduce((b, g) => b + g.n, 0), 0);
   }
   ev(type, o) { this.events.push({ type, ...o }); }
@@ -27,6 +28,7 @@ export class Sim {
   check(a, b) {
     if (!a || !b || a === b) return 'self';
     if (!a.def.out || !b.def.in) return 'type';
+    if (b.dead) return 'dead';
     if (this.wires.some(w => w.a === a && w.b === b)) return 'dup';
     const seen = new Set(), st = [b];
     while (st.length) { const n = st.pop(); if (n === a) return 'loop'; if (seen.has(n)) continue; seen.add(n); for (const w of n.out) st.push(w.b); }
@@ -54,6 +56,11 @@ export class Sim {
     this.wires.splice(i, 1);
     w.a.out.splice(w.a.out.indexOf(w), 1); w.b.in.splice(w.b.in.indexOf(w), 1);
     this.refresh(); this.ev('cut', { w, why });
+  }
+  // 风扇：吹 5 秒；停电中的电器会被提前吹醒
+  useFan(n) {
+    if (!n || !this.fans || n.dead || !n.def.cool || !(n.def.heat) || n.fan > 0) return false;
+    this.fans--; n.fan = FAN.dur; if (n.trip > 0) n.trip = Math.min(n.trip, 0.4); this.ev('fan', { n }); return true;
   }
   // 趁红剪线：把攒下的热量一口气放成大招
   finish(n) {
@@ -128,7 +135,11 @@ export class Sim {
   chainOK(fin) { const s = new Set(); let w = fin.in[0]; while (w) { if (w.a.type === 'lamp') s.add(w.a); w = w.a.in[0]; } return s.size === this.lamps.length; }
   addHeat(n, h) {
     n.heat += h;
-    if (n.heat >= 100 && n.trip <= 0) { n.heat = 100; n.trip = TRIP_TIME; n.charge = 0; n.q = {}; n.beam = null; for (const w of [...n.in]) this.cut(w, 'trip'); this.refresh(); this.ev('trip', { n }); } // 跳闸把插头崩飞
+    if (n.heat >= 100 && n.trip <= 0) { n.heat = 100; n.trip = TRIP_TIME; n.charge = 0; n.q = {}; n.beam = null; 
+      n.strikes = (n.strikes || 0) + 1;
+      if (n.def.sink && n.strikes >= HEAT.strikes && this.level.tut !== 'connect') { n.dead = true; n.trip = 0; n.heat = 0; n.fan = 0; for (const w of [...n.in]) this.cut(w, 'trip'); this.ev('scrap', { n }); }
+      else this.ev('trip', { n });
+      this.refresh(); }
   }
   // ---------- 主循环 ----------
   step(dt) {
@@ -152,7 +163,7 @@ export class Sim {
     }
   }
   nextWave() {
-    this.wave++; this.waveT = 0; this.rest = undefined; this.queue = [];
+    this.wave++; this.waveT = 0; if (this.wave && this.level.fans) this.fans = Math.min(FAN.max, this.fans + 1); this.rest = undefined; this.queue = [];
     let t0 = 0;
     for (const g of this.level.waves[this.wave]) {
       for (let i = 0; i < g.n; i++) this.queue.push({ t: t0 + i * g.gap, type: g.type, lane: g.lane ?? (this.paths.length > 1 ? i % 2 : 0) });
@@ -209,6 +220,8 @@ export class Sim {
   }
   targets(n, r = n.def.range) { return this.enemies.filter(e => e.hp > 0 && e.s > 0.5 && e.lit && hyp(n, e) < r + e.d.r * 0.5).sort((a, b) => (b.s / b.path.len) - (a.s / a.path.len)); }
   stepNode(n, dt) {
+    if (n.dead) { n.on = false; return; }
+    if (n.fan > 0) { n.fan -= dt; n.heat = Math.max(0, n.heat - FAN.cool * dt); }
     n.lit = Math.max(0, n.lit - dt); n.cvT = Math.max(0, (n.cvT || 0) - dt);
     n.on = n.trip <= 0 && !(n.rest > 0) && (n.live || !!n.beam || (n.lit > 0 && n.in.length > 0)); // 线里最后几颗球到站前仍算有电
     if (n.rest > 0) n.rest -= dt;
@@ -222,12 +235,12 @@ export class Sim {
     n.cd -= dt;
     if (n.charge < n.def.need || n.cd > 0) return;
     const T = this.targets(n); if (!T.length) return;
-    const hot = n.heat >= HOT ? HOT_BONUS : 1, D = n.def, sh = { col: n.cv.col, src: n };
+    const hot = n.def.heat ? heatMul(n) : 1, D = n.def, sh = { col: n.cv.col, src: n };
     // lv 已经体现在电量里（大球充得更快），这里只决定破防与特效大小
     sh.lv = Math.round(n.cv.lv);
-    const use = () => { n.charge = Math.max(0, n.charge - D.need); this.ev('fire', { n, hot: hot > 1, col: sh.col, lv: sh.lv }); n.cv.lv = Math.max(1, n.cv.lv * 0.9); };
+    const use = () => { n.charge = Math.max(0, n.charge - D.need); this.ev('fire', { n, hot: hot > 1.5, col: sh.col, lv: sh.lv }); n.cv.lv = Math.max(1, n.cv.lv * 0.9); };
     if (n.type === 'bubble') {
-      const e0 = Math.min(n.charge, 4); n.charge -= e0; n.cd = 0.16; this.ev('fire', { n, hot: hot > 1, col: sh.col, lv: sh.lv });
+      const e0 = Math.min(n.charge, 4); n.charge -= e0; n.cd = 0.16; this.ev('fire', { n, hot: hot > 1.5, col: sh.col, lv: sh.lv });
       for (let i = 0; i < D.shots; i++) { const e = T[i % Math.min(T.length, 2)];
         this.shots.push({ id: this.uid++, kind: 'bubble', x: n.x, z: n.z, y: 1.1, sx: n.x, sz: n.z, e, tx: e.x, tz: e.z, t: -i * 0.07, dur: 0.42 + this.rand() * 0.16, wob: this.rand() * 6, dmg: D.dmg * e0 * hot, ...sh }); }
       n.cv.lv = Math.max(1, n.cv.lv * 0.9);

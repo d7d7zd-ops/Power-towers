@@ -64,12 +64,13 @@ export function play(lv, plan, seed = 7, fast = false) {
   const s = new Sim(lv, seed), N = s.nodes, dt = fast ? 1 / 20 : 1 / 30, R = rng(seed + 99); let next = 0, first = null, acts = 0;
   const fix = plan.w.filter(([a, b]) => !N[b].def.sink || N[a].type === 'switch' || N[b].type === 'laser' || N[b].type === 'finale'), src = plan.w.filter(p => !fix.includes(p)).map(p => p[0]);
   const has = (a, b) => s.wires.find(w => w.a === a && w.b === b), T = n => s.targets(n, n.def.range).length;
-  const want = n => n.rest > 0 || n.trip > 0 || n.heat > 60 ? -1 : (T(n) * 2 + s.enemies.filter(e => e.s > 0.3 && Math.hypot(e.x - n.x, e.z - n.z) < n.def.range + 1.6).length) * (n.type === 'woofer' || n.type === 'fridge' ? 0.8 : 1) + 0.1;
+  const want = n => n.dead || n.rest > 0 || n.trip > 0 || n.heat > 60 ? -1 : (T(n) * 2 + s.enemies.filter(e => e.s > 0.3 && Math.hypot(e.x - n.x, e.z - n.z) < n.def.range + 1.6).length) * (n.type === 'woofer' || n.type === 'fridge' ? 0.8 : 1) + 0.1;
   let guard = 0;
   while (s.state === 'play' && guard++ < 9000 && !(fast && s.lives < 3)) {
     s.step(dt); s.events.length = 0; next -= dt; if (next > 0) continue; next = s.wave < 0 ? 0.05 : 0.55; s.started = true;
     const act = () => {
-      let hot = null; for (const w of s.wires) if (w.b.def.sink && w.b.def.heat && w.b.trip <= 0 && w.b.heat >= 70 + R() * 14 && (!hot || w.b.heat > hot.b.heat)) hot = w; if (hot) { s.cut(hot); return 1; }
+      if (s.fans) for (const n of N) if (n.def.sink && n.def.heat && !n.dead && !(n.fan > 0) && (n.trip > 1 || (n.in.length && n.heat > 82 && T(n) > 3)) && s.useFan(n)) return 1;
+      let hot = null; for (const w of s.wires) if (w.b.def.sink && w.b.def.heat && w.b.trip <= 0 && w.b.heat >= (w.b.fan > 1 ? 90 : 72 + R() * 14) && (!hot || w.b.heat > hot.b.heat)) hot = w; if (hot) { s.cut(hot); return 1; }
       for (const n of N) if (n.type === 'prism' && n.heat > 88 && n.trip <= 0 && n.in[0]) { s.cut(n.in[0]); return 1; }
       for (const n of N) if (n.type === 'switch' && n.out.length === 2) { const o = [...n.out].sort((p, q) => p.b.x - q.b.x), c = o.map(w => w.b.def.sink ? want(w.b) : 0), k = c[0] >= c[1] ? 0 : 1; if (Math.abs(c[0] - c[1]) > 1 && k !== n.side) { s.toggle(n); return 1; } }
       for (const [i, j] of fix) { const a = N[i], b = N[j], w = has(a, b);
@@ -92,7 +93,7 @@ export function solve(lv, seed, budget, run = p => play(lv, p, 7, true), need = 
 const limit = (lv, f, n = 7) => { let lo = 0, hi = 12, plan = null; for (let k = 0; k < n; k++) { const m = k === 0 ? 1 : lo ? Math.min((lo + hi) / 2, lo * 2) : hi / 2; lv.hp = m; const b = f(k); if (b) { lo = m; plan = b.p; } else hi = m; } return { lo, plan }; };
 export function bakeOne(i) {
   const sp = SPECS[i], lv = { ...sp, nodes: layout(sp, i + 1), waves: parseWaves(sp.waves), hp: 1 };
-  lv.hasColor = lv.nodes.some(n => n.c || (n.arms && n.arms.some(c => 'rby'.includes(c))));
+  lv.fans = i < 2 ? 0 : 2; lv.hasColor = lv.nodes.some(n => n.c || (n.arms && n.arms.some(c => 'rby'.includes(c))));
   const ease = .42 + .26 * i / 49; let A, I, hp;
   for (let round = 0; round < 4; round++) {
     A = limit(lv, k => { const b = solve(lv, 100 + i * 7 + k, 26); return b.r.win && b.r.lives >= 4 && b; });

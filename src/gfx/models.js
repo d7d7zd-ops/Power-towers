@@ -185,6 +185,12 @@ export const ENEMY_MODELS = {
     for (let i = 0; i < 7; i++) { const a = i / 7 * PI * 2; b.add(cone(8), GOLD, { p: [Math.cos(a) * 0.41, 1.82, -0.05 + Math.sin(a) * 0.41], s: [0.11, 0.26, 0.11], gloss: 0.9 }).add(sph(8), i % 2 ? 0x7be0ff : 0xff5ca8, { p: [Math.cos(a) * 0.41, 1.97, -0.05 + Math.sin(a) * 0.41], s: 0.055, glow: 0.9 }); }
     for (const k of [-1, 1]) b.add(cone(12), YEL, { p: [k * 0.62, 1.5, 0], r: [0, 0, -k * 0.7], s: [0.15, 0.42, 0.15] }).add(sph(14), 0xe8335a, { p: [k * 0.82, 0.8, 0.16], s: [0.2, 0.24, 0.2], limb: -k }).add(sph(8), 0x7ce04f, { p: [k * 0.07, 0.8, 0.8], s: [0.04, 0.07, 0.03], gloss: 1 }); return b; },
 };
+// 小风扇：底座 + 转头
+export function fanModel() {
+  const b = new Build().add(cyl(1, 1, 20), WHITE, { p: [0, 0.05, 0], s: [0.24, 0.1, 0.24] }).add(cyl(1, 1, 10), 0x5fc8ff, { p: [0, 0.35, 0], s: [0.05, 0.55, 0.05] }).add(tor(0.1, PI * 2, 28), 0x5fc8ff, { p: [0, 0.82, 0.04], s: 0.36, glow: 0.5 }).add(sph(12), WHITE, { p: [0, 0.82, -0.08], s: [0.12, 0.12, 0.16] });
+  const f = new Build().add(sph(12), YEL, { s: 0.08, glow: 0.6 }); for (let i = 0; i < 4; i++) { const a = i * PI / 2; f.add(sph(12), [PINK, YEL, MINT, WHITE][i], { p: [Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0], r: [0, 0.4, a], s: [0.16, 0.09, 0.025], glow: 0.4 }); }
+  return { body: b.geo(), blade: f.geo() };
+}
 // 游乐园总闸
 export function goalModel() {
   const b = new Build().add(box(1.7, 0.2, 1.0, 0.09), CREAM, { p: [0, 0.1, 0] }).add(box(1.36, 1.05, 0.56, 0.16), RED, { p: [0, 0.72, -0.08] }).add(box(1.14, 0.82, 0.1, 0.05), YEL, { p: [0, 0.7, 0.2] }).add(starGeo(0.24, 0.12, 0.06), GOLD, { p: [0, 1.42, 0], glow: 0.8 });

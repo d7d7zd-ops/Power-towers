@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { G } from './toy.js';
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
-export const WORDS = ['Zzz', '啵!', '砰!', '啪!', '咚咚', '咔哒', '阿…', '嚏!', '暴走!', '好饿', '滋滋', '满啦!', '咔嚓', '哎呀!', '紫电!', '橙电!', '绿电!', '跳舞!', '冰棒!', '轰隆!', '剪!', '完美!', '不错!', '憋住!'];
+export const WORDS = ['Zzz', '啵!', '砰!', '啪!', '咚咚', '咔哒', '阿…', '嚏!', '暴走!', '好饿', '滋滋', '满啦!', '咔嚓', '哎呀!', '紫电!', '橙电!', '绿电!', '跳舞!', '冰棒!', '轰隆!', '剪!', '完美!', '不错!', '憋住!', '停电!', '报废!', '加成!', '凉快!'];
 const SHAPE = { dot: 0, star: 1, ring: 2, puff: 3, square: 4, bubble: 5, note: 6, snow: 7 };
 function atlas() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 896; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d');
   const cell = (i, f) => { g.save(); g.translate(i * 128 + 64, 64); f(g); g.restore(); };
   const grad = (st) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, 62); st.forEach(([o, a]) => q.addColorStop(o, `rgba(255,255,255,${a})`)); return q; };
   cell(0, () => { g.fillStyle = grad([[0, 1], [0.12, 0.8], [0.35, 0.28], [0.7, 0.06], [1, 0]]); g.fillRect(-64, -64, 128, 128); });
@@ -16,7 +16,7 @@ function atlas() {
   cell(5, () => { g.fillStyle = grad([[0, 0.1], [0.7, 0.22], [0.88, 0.85], [0.96, 0.9], [1, 0]]); g.beginPath(); g.arc(0, 0, 60, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-20, -24, 14, 8, -0.7, 0, 7); g.fill(); g.beginPath(); g.arc(24, 24, 5, 0, 7); g.fill(); });
   cell(6, () => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-14, 32, 20, 15, -0.3, 0, 7); g.fill(); g.fillRect(-2, -44, 9, 76); g.beginPath(); g.moveTo(7, -44); g.quadraticCurveTo(38, -30, 30, 4); g.quadraticCurveTo(26, -18, 7, -20); g.fill(); });
   cell(7, () => { g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'round'; for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 50); g.moveTo(-14, 42); g.lineTo(0, 28); g.lineTo(14, 42); g.stroke(); } });
-  const col = ['#bfe4ff', '#fff', '#ffe14d', '#ff5a4d', '#ffd23a', '#fff', '#b7f28a', '#b7f28a', '#ff7a3d', '#ffb7c9', '#7deaff', '#ffc23d', '#fff', '#ffb7c9', '#d8a0ff', '#ffab5c', '#7df29a', '#7df29a', '#a9ecff', '#ffe96b', '#ffffff', '#ffe14d', '#bff7ff', '#b7f28a'];
+  const col = ['#bfe4ff', '#fff', '#ffe14d', '#ff5a4d', '#ffd23a', '#fff', '#b7f28a', '#b7f28a', '#ff7a3d', '#ffb7c9', '#7deaff', '#ffc23d', '#fff', '#ffb7c9', '#d8a0ff', '#ffab5c', '#7df29a', '#7df29a', '#a9ecff', '#ffe96b', '#ffffff', '#ffe14d', '#bff7ff', '#b7f28a', '#ffb7c9', '#ff5a4d', '#ffc93c', '#a9ecff'];
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   WORDS.forEach((w, i) => { g.save(); g.translate((i % 4) * 256 + 128, 128 + (i >> 2) * 128 + 66); g.rotate(-0.06); g.font = '84px "PT Fun", "PingFang SC", sans-serif'; if (w.length > 2) g.scale(Math.min(1, 220 / g.measureText(w).width), 1); g.strokeStyle = '#3a1838'; g.lineWidth = 20; g.strokeText(w, 0, 0); g.fillStyle = col[i]; g.fillText(w, 0, 0); g.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; t.premultiplyAlpha = false; return t;
@@ -38,7 +38,7 @@ export class FX {
       fragmentShader: `uniform sampler2D t; varying vec2 vU; varying vec4 vC; void main(){ vec4 x=texture2D(t,vU); float a=x.a*abs(vC.a); gl_FragColor=vec4(x.rgb*vC.rgb*a, vC.a<0.?0.:a); }` });
     const at = [['iP', 4], ['iC', 4], ['iU', 4], ['iR', 3]];
     this.sp = new Batch(2600, at, sm(true), scene, 10); this.wd = new Batch(300, at, sm(false), scene, 20);
-    this.ln = new Batch(900, [['iA', 4], ['iB', 4], ['iC', 4]], new THREE.ShaderMaterial({ ...PM, depthTest: false,
+    this.ln = new Batch(1500, [['iA', 4], ['iB', 4], ['iC', 4]], new THREE.ShaderMaterial({ ...PM, depthTest: false,
       vertexShader: `attribute vec4 iA,iB,iC; varying vec4 vC; varying vec2 vQ; void main(){ vec4 a=modelViewMatrix*vec4(iA.xyz,1.),b=modelViewMatrix*vec4(iB.xyz,1.); vec2 d=b.xy-a.xy; float L=max(length(d),1e-4); d/=L; float k=position.x+.5; vec4 m=mix(a,b,k); m.xy+=vec2(-d.y,d.x)*position.y*mix(iA.w,iB.w,k)+d*(position.x*mix(iA.w,iB.w,k)*.4); gl_Position=projectionMatrix*m; vC=iC; vQ=position.xy*2.; }`,
       fragmentShader: `varying vec4 vC; varying vec2 vQ; void main(){ float e=abs(vQ.y); if(vC.a>=0.){ float a=smoothstep(1.,.8,e)*vC.a; gl_FragColor=vec4(vC.rgb*a,a);} else { float g=pow(1.-e,2.)*-vC.a; float c=smoothstep(.45,.1,e)*-vC.a; gl_FragColor=vec4(vC.rgb*g+vec3(1.)*c*max(max(vC.r,vC.g),vC.b)*.8,0.); } }` }), scene, 15);
     // 地面光照图
@@ -49,7 +49,7 @@ export class FX {
   }
   put(b, sh, x, y, z, s, r, g, bl, a, rot = 0, asp = 1, zo = 0) {
     if (b.n >= b.cap) return; const i = b.n++, [P, C, U, R] = b.a; P.setXYZW(i, x, y, z, s); C.setXYZW(i, r, g, bl, a);
-    if (sh >= 100) { const w = sh - 100; U.setXYZW(i, (w % 4) / 4, 1 - (128 + (w >> 2) * 128 + 128) / 896, 0.25, 128 / 896); } else U.setXYZW(i, sh / 8, 1 - 128 / 896, 1 / 8, 128 / 896);
+    if (sh >= 100) { const w = sh - 100; U.setXYZW(i, (w % 4) / 4, 1 - (128 + (w >> 2) * 128 + 128) / 1024, 0.25, 128 / 1024); } else U.setXYZW(i, sh / 8, 1 - 128 / 1024, 1 / 8, 128 / 1024);
     R.setXYZ(i, rot, asp, zo);
   }
   // a<0 → 加色发光；a>0 → 普通混合

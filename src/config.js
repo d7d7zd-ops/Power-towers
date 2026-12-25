@@ -24,8 +24,10 @@ export const NODE = {
   finale:  { name: '终极大烟花', sink: 1, out: 0, in: 1, need: 14, range: 30, heat: 5.6, cool: 20, dmg: 46 },
 };
 
-export const HOT = 70;          // 超过 70% 进入「暴走」：伤害 ×1.5
-export const HOT_BONUS = 1.5;
+// 温度分段：绿 / 黄 / 红。越热打得越疼，烧满就停电，停电 strikes 次报废
+export const HEAT = { yellow: 45, red: 78, yMul: 1.25, rMul: 1.6, strikes: 2 };
+// 风扇道具：每关起始数量、上限（每波补 1）、持续秒数、每秒降温
+export const FAN = { start: 2, max: 3, dur: 5, cool: 18 };
 export const TRIP_TIME = 3;
 
 export const ENEMY = {
@@ -46,4 +48,4 @@ export const COLOR_HEX = {
 };
 
 // 核心循环：吃电发烫 → 电线烧红 → 及时剪断放大招 → 歇口气，把线甩给下一台
-export const FINISH = { min: 50, perfect: 78, rest: 3, weak: 0.5, comboT: 10, comboUp: 0.1, comboMax: 10, reach: 1.35 };
+export const FINISH = { min: 45, perfect: 78, rest: 3, weak: 0.5, comboT: 10, comboUp: 0.1, comboMax: 10, reach: 1.35 };
