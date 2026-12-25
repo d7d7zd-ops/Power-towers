@@ -1,5 +1,5 @@
 // 纯逻辑模拟：不依赖 three / DOM，可在 node 里跑机器人验证关卡。
-import { NODE, ENEMY, MIX, HEAT, FAN, TRIP_TIME, ORB_SPEED, BURST_SPEED, MAX_LV, FINISH } from './config.js';
+import { NODE, ENEMY, MIX, HEAT, FAN, WRENCH, TRIP_TIME, ORB_SPEED, BURST_SPEED, MAX_LV, FINISH } from './config.js';
 import { buildPaths, segDist, segCross, crossesPath } from './paths.js';
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -20,7 +20,7 @@ export class Sim {
     this.lamps = this.nodes.filter(n => n.type === 'lamp');
     this.wires = []; this.enemies = []; this.shots = []; this.events = []; this.uid = 1;
     this.lives = 5; this.wave = -1; this.waveT = 0; this.queue = []; this.started = false; this.prep = level.prep ?? 5;
-    this.state = 'play'; this.kills = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.fans = level.fans ?? 0; this.perfects = 0;
+    this.state = 'play'; this.kills = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.fans = level.fans ?? 0; this.wrenches = level.fans ? WRENCH.start : 0; this.perfects = 0;
     this.total = level.waves.reduce((a, w) => a + w.reduce((b, g) => b + g.n, 0), 0);
   }
   ev(type, o) { this.events.push({ type, ...o }); }
@@ -62,19 +62,23 @@ export class Sim {
     if (!n || !this.fans || n.dead || !n.def.cool || !(n.def.heat) || n.fan > 0) return false;
     this.fans--; n.fan = FAN.dur; if (n.trip > 0) n.trip = Math.min(n.trip, 0.4); this.ev('fan', { n }); return true;
   }
+  repair(n) {
+    if (!n || !this.wrenches || !n.def.sink || !n.strikes) return false;
+    const was = !!n.dead; this.wrenches--; n.dead = false; n.strikes = 0; n.heat = 0; n.trip = 0; n.rest = 0; n.charge = 0; this.refresh(); this.ev('repair', { n, was }); return true;
+  }
   // 趁红剪线：把攒下的热量一口气放成大招
   finish(n) {
     const D = n.def; if (!D.sink || !D.heat || n.trip > 0 || n.rest > 0 || n.heat < FINISH.min) return;
     const T = this.targets(n, D.range * FINISH.reach); if (!T.length) return;
     const perfect = n.heat >= FINISH.perfect;
     if (perfect) { this.combo++; this.perfects++; this.comboT = FINISH.comboT; this.maxCombo = Math.max(this.maxCombo, this.combo); }
-    const k = (perfect ? 1 : FINISH.weak) * (1 + Math.min(this.combo, FINISH.comboMax) * FINISH.comboUp), sh = { col: n.cv.col, src: n, lv: Math.max(2, Math.round(n.cv.lv)), pierce: 1 };
+    const k = FINISH.power * (perfect ? 1 : FINISH.weak) * (1 + Math.min(this.combo, FINISH.comboMax) * FINISH.comboUp), sh = { col: n.cv.col, src: n, lv: Math.max(2, Math.round(n.cv.lv)), pierce: 1 };
     n.heat = 0; n.charge = 0; n.rest = FINISH.rest; this.ev('finish', { n, perfect, combo: this.combo, col: sh.col });
     const boss = T.find(e => e.type === 'boss' && e.sneeze < 1.1); if (boss && perfect) { boss.sneeze = 8; boss.stun = 1.4; this.ev('gulp', { e: boss }); } // 把喷嚏憋回去
     if (n.type === 'bubble') for (let i = 0; i < 24; i++) { const e = T[i % T.length]; this.shots.push({ id: this.uid++, kind: 'bubble', x: n.x, z: n.z, y: 1.1, sx: n.x, sz: n.z, e, tx: e.x, tz: e.z, t: -i * 0.03, dur: 0.4 + this.rand() * 0.2, wob: this.rand() * 6, dmg: 6.5 * k, ...sh }); }
-    else if (n.type === 'fridge') for (const e of T) { this.hit(e, 26 * k, sh); this.chill(e, 0.75, 4); e.stun = Math.max(e.stun, (e.type === 'boss' ? 0.8 : 2.4) * Math.min(1.3, k)); }
+    else if (n.type === 'fridge') for (const e of T) { this.hit(e, 26 * k, sh); this.chill(e, 0.75, 4); e.stun = Math.max(e.stun, (e.type === 'boss' ? 0.8 : 2.4) * Math.min(1.3, k / FINISH.power)); }
     else if (n.type === 'confetti') for (let i = 0; i < 4; i++) { const e = T[(i * 2) % T.length]; this.shots.push({ id: this.uid++, kind: 'shell', x: n.x, z: n.z, y: 1, sx: n.x, sz: n.z, tx: e.x + (i ? this.rand() - 0.5 : 0) * 0.9, tz: e.z + (i ? this.rand() - 0.5 : 0) * 0.9, t: -i * 0.13, dur: 0.6, dmg: 24 * k, aoe: D.aoe * 1.2, ...sh }); }
-    else if (n.type === 'woofer') for (const e of T) { this.hit(e, 20 * k, sh); e.push = Math.max(e.push, 4 * Math.min(1.4, k) * (e.type === 'boss' ? 0.4 : 1)); }
+    else if (n.type === 'woofer') for (const e of T) { this.hit(e, 20 * k, sh); e.push = Math.max(e.push, 4 * Math.min(1.4, k / FINISH.power) * (e.type === 'boss' ? 0.4 : 1)); }
     else if (n.type === 'swatter') { this.ev('arc', { n, pts: T.slice(0, 12).map(e => ({ x: e.x, z: e.z })), col: sh.col }); for (const e of T.slice(0, 12)) this.hit(e, 40 * k * ('ghost pot rubber'.includes(e.type) ? 1.8 : 1), sh); }
     else for (const e of T) this.hit(e, 55 * k, sh);
   }
@@ -130,14 +134,14 @@ export class Sim {
     n.charge = Math.min(n.def.need * (n.type === 'bubble' ? 6 : n.def.leak ? 1.2 : 1), n.charge + gain);
     if (o.col !== 'w' || n.cv.col === 'w' || !n.cvT) { n.cv.col = o.col; n.cvT = 2; }
     n.cv.lv = Math.max(o.lv, n.cv.lv * 0.85);
-    if (fight) this.addHeat(n, n.def.heat * Math.sqrt(o.lv) * (o.burst === 2 ? 0.6 : 1));
+    if (fight) this.addHeat(n, n.def.heat * o.lv ** 0.35 * (o.burst === 2 ? 0.6 : 1));
   }
   chainOK(fin) { const s = new Set(); let w = fin.in[0]; while (w) { if (w.a.type === 'lamp') s.add(w.a); w = w.a.in[0]; } return s.size === this.lamps.length; }
   addHeat(n, h) {
     n.heat += h;
     if (n.heat >= 100 && n.trip <= 0) { n.heat = 100; n.trip = TRIP_TIME; n.charge = 0; n.q = {}; n.beam = null; 
       n.strikes = (n.strikes || 0) + 1;
-      if (n.def.sink && n.strikes >= HEAT.strikes && this.level.tut !== 'connect') { n.dead = true; n.trip = 0; n.heat = 0; n.fan = 0; for (const w of [...n.in]) this.cut(w, 'trip'); this.ev('scrap', { n }); }
+      if (n.def.sink && n.strikes >= HEAT.strikes && !this.level.tut) { n.dead = true; n.trip = 0; n.heat = 0; n.fan = 0; for (const w of [...n.in]) this.cut(w, 'trip'); this.ev('scrap', { n }); }
       else this.ev('trip', { n });
       this.refresh(); }
   }
@@ -163,7 +167,7 @@ export class Sim {
     }
   }
   nextWave() {
-    this.wave++; this.waveT = 0; if (this.wave && this.level.fans) this.fans = Math.min(FAN.max, this.fans + 1); this.rest = undefined; this.queue = [];
+    this.wave++; this.waveT = 0; if (this.wave && this.level.fans) { this.fans = Math.min(FAN.max, this.fans + 1); if (this.wave % WRENCH.every === 0) this.wrenches = Math.min(WRENCH.max, this.wrenches + 1); } this.rest = undefined; this.queue = [];
     let t0 = 0;
     for (const g of this.level.waves[this.wave]) {
       for (let i = 0; i < g.n; i++) this.queue.push({ t: t0 + i * g.gap, type: g.type, lane: g.lane ?? (this.paths.length > 1 ? i % 2 : 0) });
@@ -315,7 +319,7 @@ export class Sim {
         else { const ham = e.type === 'hamster'; w.hp -= dt * (ham ? 110 : 26) + dt * 10; w.bite = 1; if (ham) { v = 0; e.chew = w; } if (w.hp <= 0) this.cut(w, 'chew'); }
       }
       if (e.hp <= 0) continue;
-      if (e.type === 'fuzz') for (const n of this.nodes) if (n.def.cool && n.type !== 'finale' && n.live && n.trip <= 0 && hyp(n, e) < 1.6) { this.addHeat(n, (24 + n.def.cool) * dt); e.tick -= dt; if (e.tick <= 0) { e.tick = 0.3; this.ev('static', { e, n }); } }
+      if (e.type === 'fuzz') for (const n of this.nodes) if (n.def.cool && n.type !== 'finale' && n.live && n.trip <= 0 && hyp(n, e) < 1.6) { this.addHeat(n, (n.def.sink ? 14 : 24 + n.def.cool) * dt); e.tick -= dt; if (e.tick <= 0) { e.tick = 0.3; this.ev('static', { e, n }); } }
       if (e.type === 'ghost') { e.tick -= dt; if (e.tick <= 0) { let best = null; for (const w of this.wires) w.orbs.forEach((o, i) => { const k = Math.min(1, o.u / w.len), x = w.a.x + (w.b.x - w.a.x) * k, z = w.a.z + (w.b.z - w.a.z) * k, d = Math.hypot(x - e.x, z - e.z); if (d < 1.35 && (!best || d < best.d)) best = { d, w, i, o, x, z }; });
         if (best) { best.w.orbs.splice(best.i, 1); e.hp = Math.min(e.max, e.hp + 5 * best.o.lv); e.tick = 0.5; e.sip = 0.6; this.ev('sip', { e, x: best.x, z: best.z, col: best.o.col }); } } if (e.sip > 0) e.sip -= dt; }
       if (e.type === 'boss' && e.s > 0.8) { const was = e.sneeze; e.sneeze -= dt; if (was > 1.1 && e.sneeze <= 1.1) this.ev('ahh', { e }); if (e.sneeze < 1.1) v *= 0.2;

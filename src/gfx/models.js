@@ -191,6 +191,7 @@ export function fanModel() {
   const f = new Build().add(sph(12), YEL, { s: 0.08, glow: 0.6 }); for (let i = 0; i < 4; i++) { const a = i * PI / 2; f.add(sph(12), [PINK, YEL, MINT, WHITE][i], { p: [Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0], r: [0, 0.4, a], s: [0.16, 0.09, 0.025], glow: 0.4 }); }
   return { body: b.geo(), blade: f.geo() };
 }
+export const wrenchModel = () => new Build().add(box(0.16, 0.8, 0.09, 0.04), 0xff5f8f, { p: [0, -0.1, 0], gloss: 0.6 }).add(tor(0.3, PI * 1.45, 20), 0xdfe8f5, { p: [0, 0.5, 0], r: [0, 0, PI * 0.78], s: 0.2, gloss: 1, glow: 0.3 }).add(tor(0.3, PI * 2, 20), 0xdfe8f5, { p: [0, -0.56, 0], s: 0.13, gloss: 1 }).geo();
 // 游乐园总闸
 export function goalModel() {
   const b = new Build().add(box(1.7, 0.2, 1.0, 0.09), CREAM, { p: [0, 0.1, 0] }).add(box(1.36, 1.05, 0.56, 0.16), RED, { p: [0, 0.72, -0.08] }).add(box(1.14, 0.82, 0.1, 0.05), YEL, { p: [0, 0.7, 0.2] }).add(starGeo(0.24, 0.12, 0.06), GOLD, { p: [0, 1.42, 0], glow: 0.8 });

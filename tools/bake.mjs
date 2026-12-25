@@ -69,6 +69,7 @@ export function play(lv, plan, seed = 7, fast = false) {
   while (s.state === 'play' && guard++ < 9000 && !(fast && s.lives < 3)) {
     s.step(dt); s.events.length = 0; next -= dt; if (next > 0) continue; next = s.wave < 0 ? 0.05 : 0.55; s.started = true;
     const act = () => {
+      if (s.wrenches) for (const n of N) if (n.dead && s.repair(n)) return 1;
       if (s.fans) for (const n of N) if (n.def.sink && n.def.heat && !n.dead && !(n.fan > 0) && (n.trip > 1 || (n.in.length && n.heat > 82 && T(n) > 3)) && s.useFan(n)) return 1;
       let hot = null; for (const w of s.wires) if (w.b.def.sink && w.b.def.heat && w.b.trip <= 0 && w.b.heat >= (w.b.fan > 1 ? 90 : 72 + R() * 14) && (!hot || w.b.heat > hot.b.heat)) hot = w; if (hot) { s.cut(hot); return 1; }
       for (const n of N) if (n.type === 'prism' && n.heat > 88 && n.trip <= 0 && n.in[0]) { s.cut(n.in[0]); return 1; }
@@ -99,7 +100,7 @@ export function bakeOne(i) {
     A = limit(lv, k => { const b = solve(lv, 100 + i * 7 + k, 26); return b.r.win && b.r.lives >= 4 && b; });
     I = limit(lv, k => { const b = solve(lv, 300 + i * 7 + k, 30, p => idle(lv, p), 1); return b.r.win && b; });
     // 会玩的人留有余量，挂机的人一定守不住
-    hp = i < 3 ? A.lo * .42 : Math.max(A.lo * ease, Math.min(I.lo * 1.2, A.lo * .85));
+    hp = i < 3 ? A.lo * .42 : Math.max(A.lo * ease, Math.min(I.lo * 1.2, A.lo * .72));
     const k = hp > 1.7 ? 1.4 : hp < .5 && i > 1 ? .72 : 0; if (!k || round === 3) break;
     for (const w of lv.waves) for (const g of w) if (g.type !== 'boss') { g.n = Math.max(1, Math.round(g.n * k)); if (k > 1) g.gap = +(g.gap * .84).toFixed(2); }
   }
@@ -107,7 +108,7 @@ export function bakeOne(i) {
   for (let k = 0; k < 14 && !(ver.win && ver.lives >= 3); k++) { const b = solve(lv, 900 + i * 13 + k, 30), v = play(lv, b.p); if (v.win && v.lives >= 3) { plan = b.p; ver = v; } else if (k % 2) lv.hp = +(lv.hp * .93).toFixed(3); }
   const lazyRun = () => solve(lv, 777 + i, 90, p => idle(lv, p), 1).r; let lazy = lazyRun();
   for (let k = 0; k < 14 && i >= 3 && lazy.win; k++) { // 挂机还能赢 → 加难，直到只有动手才守得住
-    const old = lv.hp; lv.hp = +(old * 1.09).toFixed(3); let v = play(lv, plan); for (let q = 0; q < 8 && !(v.win && v.lives >= 3); q++) { const b = solve(lv, 3000 + i * 17 + k * 9 + q, 30); v = play(lv, b.p); if (v.win && v.lives >= 3) plan = b.p; }
+    const old = lv.hp; if (old * 1.09 > A.lo * .72) break; lv.hp = +(old * 1.09).toFixed(3); let v = play(lv, plan); for (let q = 0; q < 8 && !(v.win && v.lives >= 3); q++) { const b = solve(lv, 3000 + i * 17 + k * 9 + q, 30); v = play(lv, b.p); if (v.win && v.lives >= 3) plan = b.p; }
     if (!(v.win && v.lives >= 3)) { lv.hp = old; break; } ver = v; lazy = lazyRun(); }
   lv.bot = plan?.w; lv.plan = ver.first; return { i, lv, A: A.lo, I: I.lo, ver, lazy };
 }

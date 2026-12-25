@@ -10,13 +10,13 @@ let stage, fx, sim, view, lv = 0, mode = 'menu', paused = false, speed = 1, acc 
 function load(i, menu = false) {
   view?.dispose(); fx.P.length = fx.W.length = 0; fx.shake = 0; lv = i; const L = menu ? { ...LEVELS[i], hp: 0.7 } : LEVELS[i];
   sim = new Sim(L, menu ? 3 : 7 + i); stage.build(L, sim, i + 1); view = new View(stage, fx, sim, audio); view.can = (a, b) => ptr?.rev ? !sim.check(b, a) : !sim.check(a, b);
-  ptr = null; acc = 0; if (fan) fanEnd(); tutStep = 0; ended = 0; hintPlan = false; cards = []; cardT = 0; audio.menu = menu;
+  ptr = null; acc = 0; if (item) itemEnd(); tutStep = 0; ended = 0; hintPlan = false; cards = []; cardT = 0; audio.menu = menu;
   if (menu) { for (const [a, b] of L.plan) sim.connect(sim.nodes[a], sim.nodes[b]); sim.prep = 0.5; sim.events.length = 0; for (const w of sim.wires) sim.ev('connect', { w }); view.quiet = true; }
 }
 function startLevel(i) {
   mode = 'play'; paused = false; load(i); $('menu').hidden = $('sel').hidden = $('dlg').hidden = true; $('hud').hidden = false; const L = LEVELS[i];
   $('lvname').textContent = `${i + 1}　${L.name}`; $('waves').innerHTML = L.waves.map(w => `<i class="${w.some(g => g.type === 'boss') ? 'boss' : ''}"></i>`).join('');
-  cards.push([L.name, L.tip || CHAPTERS[L.ch].sub]); for (const t of new Set(L.nodes.map(n => n.t))) if (!save.seen[t]) { save.seen[t] = 1; if (i > 1) cards.push([NODE[t].name, NODE_TIP[t]]); } if (L.fans && !save.seen.fan) { save.seen.fan = 1; cards.splice(1, 0, ['小风扇', '拖到发烫的电器上，降温 5 秒；每波补一个']); } cards = cards.slice(0, 3); persist(); spool();
+  cards.push([L.name, L.tip || CHAPTERS[L.ch].sub]); for (const t of new Set(L.nodes.map(n => n.t))) if (!save.seen[t]) { save.seen[t] = 1; if (i > 1) cards.push([NODE[t].name, NODE_TIP[t]]); } if (L.fans && !save.seen.fan) { save.seen.fan = 1; cards.splice(1, 0, ['小风扇', '拖到发烫的电器上，降温 5 秒；每波补一个'], ['修理扳手', '救活报废的电器，或补满停电次数；每两波补一把']); } cards = cards.slice(0, 4); persist(); spool();
 }
 function menu() { mode = 'menu'; paused = false; if (!view?.quiet) load(42, true); $('menu').hidden = false; $('hud').hidden = $('sel').hidden = $('dlg').hidden = true; }
 const unlocked = i => save.all || i === 0 || save.stars[i - 1] > 0; const nextLv = () => { for (let i = 0; i < LEVELS.length; i++) if (!save.stars[i]) return i; return LEVELS.length - 1; };
@@ -49,7 +49,7 @@ const toScreen = (x, y, z) => { v3.set(x, y, z).project(stage.cam); return { x: 
 function pick(x, y, ok) { const a = toScreen(0, 0.6, 0), b = toScreen(1, 0.6, 0), R = Math.max(34, (b.x - a.x) * 0.86); let best = null, bd = R; for (const n of sim.nodes) { if (n.def.passive || (ok && !ok(n))) continue; const s = toScreen(n.x, 0.6, n.z), d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = n; } } return best; }
 const cv = $('c');
 cv.addEventListener('pointerdown', e => {
-  audio.unlock(); if (mode !== 'play' || paused || ended || ptr || fan) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
+  audio.unlock(); if (mode !== 'play' || paused || ended || ptr || item) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
   const n = pick(e.clientX, e.clientY); ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, n, moved: false }; if (n) view.sel = n; else { const w = toWorld(e.clientX, e.clientY); view.trail.push({ ...w, t: 0.2, brk: 1 }); }
 });
 cv.addEventListener('pointermove', e => {
@@ -65,17 +65,20 @@ function up(e) {
   if (!p.moved && p.n) { if (p.n.type === 'switch') sim.toggle(p.n); else { view.vOf(p.n).kick = 6; audio.sfx('tick'); } }
   else if (p.from) { const s = pick(p.x, p.y, okT); let r = null; const wv = p.w && view.wv.get(p.w.id); if (wv) wv.tube.m.visible = true;
     if (p.w) { if (!sim.wires.includes(p.w)) r = s && s !== p.n ? sim.connect(p.from, s) : null; else if (!s) sim.cut(p.w); else if (s !== p.n) r = sim.check(p.from, s) ? sim.connect(s, p.n) : sim.move(p.w, s); }
-    else if (s) r = p.rev ? sim.connect(s, p.from) : sim.connect(p.from, s); else { const q = pick(p.x, p.y); if (q && q !== p.from) { const er = q.dead ? 'dead' : p.rev ? sim.check(q, p.from) : sim.check(p.from, q); if (er === 'knot') toast('电线打结啦，换条路'); else if (er === 'loop') toast('绕成圈圈啦'); else if (er === 'dead') toast('它已经报废了'); if (er) audio.sfx('no'); } }
+    else if (s) r = p.rev ? sim.connect(s, p.from) : sim.connect(p.from, s); else { const q = pick(p.x, p.y); if (q && q !== p.from) { const er = q.dead ? 'dead' : p.rev ? sim.check(q, p.from) : sim.check(p.from, q); if (er === 'knot') toast('电线打结啦，换条路'); else if (er === 'loop') toast('绕成圈圈啦'); else if (er === 'dead') toast('它报废了，先用扳手修'); if (er) audio.sfx('no'); } }
     if (r?.err === 'empty') { toast('电线用完啦，先划断一根'); $('spool').classList.remove('no'); void $('spool').offsetWidth; $('spool').classList.add('no'); audio.sfx('no'); } view.endDrag(); if (!r?.w) view.dragK = null; }
   view.sel = null; ptr = null; spool();
 }
-// 风扇：从右下角拖到电器上
-const fb = $('fan'); let fan = null; const okF = n => n.def.sink && n.def.heat && !n.dead && !(n.fan > 0);
-const fanEnd = () => { fan = null; view.sel = null; fb.classList.remove('drag'); fb.style.transform = ''; };
-fb.addEventListener('pointerdown', e => { audio.unlock(); if (mode !== 'play' || paused || ended || ptr || fan) return; if (!sim.fans) { toast('风扇用完啦，下一波会补一个'); audio.sfx('no'); return; } fan = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; fb.setPointerCapture(e.pointerId); fb.classList.add('drag'); audio.sfx('tick'); });
-fb.addEventListener('pointermove', e => { if (!fan || e.pointerId !== fan.id) return; fan.x = e.clientX; fan.y = e.clientY; fb.style.transform = `translate(${fan.x - fan.x0}px,${fan.y - fan.y0}px)`; view.sel = pick(fan.x, fan.y, okF); });
-fb.addEventListener('pointerup', e => { if (!fan || e.pointerId !== fan.id) return; const n = pick(fan.x, fan.y, okF), tap = Math.hypot(fan.x - fan.x0, fan.y - fan.y0) < 11; if (n && !tap) sim.useFan(n); else if (tap) toast('按住风扇，拖到发烫的电器上'); fanEnd(); fanUI(); }); fb.addEventListener('pointercancel', () => fan && fanEnd());
-function fanUI() { fb.hidden = !sim.level.fans; fb.classList.toggle('none', !sim.fans); fb.classList.toggle('want', !fan && sim.fans > 0 && sim.nodes.some(n => okF(n) && (n.trip > 1 || (n.heat > 88 && n.in.length)))); const b = fb.lastElementChild; if (b.textContent !== String(sim.fans)) b.textContent = sim.fans; }
+// 道具：从左右下角拖到电器上
+let item = null; const ITEMS = {
+  fan: { left: () => sim.fans, ok: n => n.def.sink && n.def.heat && !n.dead && !(n.fan > 0), use: n => sim.useFan(n), none: '风扇用完啦，下一波会补一个', tip: '按住风扇，拖到发烫的电器上', want: n => n.trip > 1 || (n.heat > 85 && n.in.length) },
+  wrench: { left: () => sim.wrenches, ok: n => n.def.sink && n.strikes > 0, use: n => sim.repair(n), none: '扳手用完啦，每两波补一把', tip: '按住扳手，拖到停过电或报废的电器上', want: n => n.dead } };
+const itemEnd = () => { item.el.classList.remove('drag'); item.el.style.transform = ''; item = null; view.sel = null; };
+for (const k in ITEMS) { const D = ITEMS[k], el = D.el = $(k);
+  el.addEventListener('pointerdown', e => { audio.unlock(); if (mode !== 'play' || paused || ended || ptr || item) return; if (!D.left()) { toast(D.none); audio.sfx('no'); return; } item = { D, el, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); el.classList.add('drag'); audio.sfx('tick'); });
+  el.addEventListener('pointermove', e => { if (item?.el !== el || e.pointerId !== item.id) return; item.x = e.clientX; item.y = e.clientY; el.style.transform = `translate(${item.x - item.x0}px,${item.y - item.y0}px)`; view.sel = pick(item.x, item.y, D.ok); });
+  el.addEventListener('pointerup', e => { if (item?.el !== el || e.pointerId !== item.id) return; const n = pick(item.x, item.y, D.ok), tap = Math.hypot(item.x - item.x0, item.y - item.y0) < 11; if (tap) toast(D.tip); else if (n) D.use(n); else if (k === 'wrench' && pick(item.x, item.y)) toast('它还好好的，不用修'); itemEnd(); itemUI(); }); el.addEventListener('pointercancel', () => item?.el === el && itemEnd()); }
+function itemUI() { for (const k in ITEMS) { const D = ITEMS[k], el = D.el, c = D.left(); el.hidden = !sim.level.fans; el.classList.toggle('none', !c); el.classList.toggle('want', !item && c > 0 && sim.nodes.some(n => D.ok(n) && D.want(n))); const b = el.lastElementChild; if (b.textContent !== String(c)) b.textContent = c; } }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 function swipe(ax, ay, bx, by) { const O = {}; for (const w of [...sim.wires]) { const v = view.wv.get(w.id); if (!v) continue; let p = null; for (let i = 0; i <= 14; i++) { const q = bez(v, i / 14, O), s = toScreen(q.x, q.y, q.z); if (p) { const o = (a, b, c, d, e, f) => (c - a) * (f - b) - (d - b) * (e - a); if (o(ax, ay, bx, by, p.x, p.y) * o(ax, ay, bx, by, s.x, s.y) < 0 && o(p.x, p.y, s.x, s.y, ax, ay) * o(p.x, p.y, s.x, s.y, bx, by) <= 0) { view.cutT = i / 14; sim.cut(w); break; } } p = s; } } spool(); }
 
@@ -84,7 +87,7 @@ function hints() {
   let h = null; const N = sim.nodes, L = sim.level; teach = false; if (!ptr && !ended) {
     const cutH = w => { const mx = (w.a.x + w.b.x) / 2, mz = (w.a.z + w.b.z) / 2, dx = w.b.x - w.a.x, dz = w.b.z - w.a.z, k = Math.hypot(dx, dz); return { ax: mx + dz / k * 1.5, az: mz - dx / k * 1.5, bx: mx - dz / k * 1.5, bz: mz + dx / k * 1.5, cut: 1 }; };
     // 头几次烧红：时间变慢，手把手教趁红剪线
-    if ((save.seen.fin || 0) < 2) { const w = sim.wires.find(w => w.b.def.sink && w.b.heat >= 80 && w.b.trip <= 0); if (w) { h = cutH(w); teach = true; if (toastT < 0.5) toast('电线红了！一刀划断，放大招'); } }
+    if ((save.seen.fin || 0) < 2) { const w = sim.wires.find(w => w.b.def.sink && w.b.heat >= 80 && w.b.trip <= 0 && !(w.b.fan > 0)); if (w) { h = cutH(w); teach = true; if (toastT < 0.5) toast('电线红了！一刀划断，放大招'); } }
     const conn = (a, b) => ({ ax: a.x, az: a.z, bx: b.x, bz: b.z });
     if (!h && L.tut === 'connect' && !sim.wires.length && !(N[1].rest > 0)) h = conn(N[0], N[1]);
     if (!h && !sim.wires.length && L.tut === 'cut') h = conn(N[0], [N[1], N[2]].sort((a, b) => sim.targets(b, 3.5).length - sim.targets(a, 3.5).length).find(n => !(n.rest > 0)) || N[1]);
@@ -97,13 +100,13 @@ function frame(now) {
   requestAnimationFrame(frame); const real = Math.min(1, (now - last) / 1000 || 0.016), raw = Math.min(0.1, real); last = now; const dt = Math.min(raw, 0.05); if (paused || document.hidden) { if (paused) stage.render(); return; }
   // 自适应画质
   if (!Q.has('q')) { warm += raw; if (warm > 2.5) { ft += (raw * 1000 - ft) * 0.04; sinceQ += raw; if (ft > 23 && sinceQ > 2.5 && stage.quality < 3) { stage.setQuality(stage.quality + 1); fx.k = [1, 0.8, 0.6, 0.45][stage.quality]; sinceQ = 0; ft = 16; } } }
-  if (view.slow > 0) view.slow -= dt; const sp = (mode === 'play' ? speed : 1) * (view.slow > 0 ? 0.3 : 1) * (teach ? 0.12 : fan ? 0.4 : 1); acc += dt * sp; let g = 0; while (acc >= 1 / 60 && g++ < 8) { sim.step(1 / 60); acc -= 1 / 60; } if (g >= 8) acc = 0;
+  if (view.slow > 0) view.slow -= dt; const sp = (mode === 'play' ? speed : 1) * (view.slow > 0 ? 0.3 : 1) * (teach ? 0.12 : item ? 0.4 : 1); acc += dt * sp; let g = 0; while (acc >= 1 / 60 && g++ < 8) { sim.step(1 / 60); acc -= 1 / 60; } if (g >= 8) acc = 0;
   if (view.quiet && (demoT -= dt) < 0) { demoT = 0.6; const hot = sim.wires.find(w => w.b.def.sink && w.b.heat > 80); if (hot) sim.cut(hot); else for (const n of sim.nodes) if (n.def.sink && !n.in.length && !(n.rest > 0) && n.trip <= 0 && !n.dead) { const a = sim.nodes.filter(q => q.live && q.def.out > q.out.length).pop(); if (a && !sim.connect(a, n).err) break; } } // 菜单背景自己会玩
   if (view.quiet) for (const e of sim.events) e.type !== 'win' || (e.type = '-');
   const evs = view.update(dt * (view.slow > 0 ? 0.4 : 1), audio.beat()); audio.layer = view.awake * (sim.enemies.length ? 1 : 0.75);
-  if (mode === 'play') { track(); hints(); fanUI();
+  if (mode === 'play') { track(); hints(); itemUI();
     { const c = $('combo'); c.classList.toggle('on', sim.combo > 1); if (sim.combo > 1) c.lastElementChild.style.transform = `scaleX(${Math.max(0, sim.comboT / FINISH.comboT)})`; }
-    for (const e of evs) { if (e.type === 'finish') { if (e.perfect) { save.seen.fin = (save.seen.fin || 0) + 1; persist(); $('combo').firstElementChild.textContent = '×' + e.combo; $('combo').classList.remove('hit'); void $('combo').offsetWidth; $('combo').classList.add('hit'); } toastT = 0.01; } if (e.type === 'wave') { [...$('waves').children].forEach((w, i) => { w.classList.toggle('now', i === e.i); w.classList.toggle('done', i < e.i); }); } if (e.type === 'spawn' && !save.seen['e_' + e.e.type]) { save.seen['e_' + e.e.type] = 1; persist(); if (e.e.type !== 'imp') cards.push([ENEMY[e.e.type].name, ENEMY_TIP[e.e.type]]); } if (e.type === 'cut' || e.type === 'connect') spool(); if (e.type === 'trip' && !save.seen.trip) { save.seen.trip = 1; persist(); toast('烧满停电了！再来一次就报废'); } if (e.type === 'scrap') toast(NODE[e.n.type].name + '报废了'); if (e.type === 'connect' && e.w.cross && !save.seen.cross) { save.seen.cross = 1; persist(); toast('横穿小路的线会被啃'); } if (e.type === 'win' || e.type === 'lose') { ended = e.type === 'win' ? 2.6 : 1.6; if (fan) fanEnd(); if (ptr) { view.endDrag(); ptr = null; } if (e.type === 'win') [...$('waves').children].forEach(w => w.className = 'done'); } }
+    for (const e of evs) { if (e.type === 'finish') { if (e.perfect) { save.seen.fin = (save.seen.fin || 0) + 1; persist(); $('combo').firstElementChild.textContent = '×' + e.combo; $('combo').classList.remove('hit'); void $('combo').offsetWidth; $('combo').classList.add('hit'); } toastT = 0.01; } if (e.type === 'wave') { [...$('waves').children].forEach((w, i) => { w.classList.toggle('now', i === e.i); w.classList.toggle('done', i < e.i); }); } if (e.type === 'spawn' && !save.seen['e_' + e.e.type]) { save.seen['e_' + e.e.type] = 1; persist(); if (e.e.type !== 'imp') cards.push([ENEMY[e.e.type].name, ENEMY_TIP[e.e.type]]); } if (e.type === 'cut' || e.type === 'connect') spool(); if (e.type === 'trip' && !save.seen.trip) { save.seen.trip = 1; persist(); toast('烧满停电了！再来一次就报废'); } if (e.type === 'scrap') toast(NODE[e.n.type].name + '报废了，用扳手能修好'); if (e.type === 'connect' && e.w.cross && !save.seen.cross) { save.seen.cross = 1; persist(); toast('横穿小路的线会被啃'); } if (e.type === 'win' || e.type === 'lose') { ended = e.type === 'win' ? 2.6 : 1.6; if (item) itemEnd(); if (ptr) { view.endDrag(); ptr = null; } if (e.type === 'win') [...$('waves').children].forEach(w => w.className = 'done'); } }
     cardT -= real; if (cardT < 0.4) $('card').classList.remove('on'); if (cardT <= 0 && cards.length) { const [a, b] = cards.shift(); $('card').innerHTML = `<b>${a}</b><span>${b}</span>`; $('card').classList.add('on'); cardT = 4.2; } if (toastT > 0 && (toastT -= real) <= 0) $('toast').classList.remove('on');
     if (ended > 0 && (ended -= real) <= 0) { ended = -1; finish(sim.state === 'win'); }
   } else { $('hand').setAttribute('hidden', ''); if (view.quiet && sim.state !== 'play') load(42, true); }
