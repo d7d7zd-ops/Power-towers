@@ -1,0 +1,67 @@
+// 50 关设计稿。nodes 用空格分隔；类型后缀：battery.r=红电池；mill.w-y-=四臂风车；@x,z=固定位置。
+// waves 用 | 分波；i捣蛋鬼 s滑板 h仓鼠 f毛球 g幽灵 p锅盖 r胖墩 K魔王；+ 与前一组同时；< > 指定左/右路。
+export const CHAPTERS = [
+  { name: '玩具桌', sub: '醒醒！开工啦' },
+  { name: '停电夜游乐园', sub: '照亮，才打得到' },
+  { name: '旋转大风车', sub: '踩着拍子混颜色' },
+  { name: '雷雨借电夜', sub: '没有电池，向天借' },
+  { name: '多米诺狂欢节', sub: '一根线点亮全镇' },
+];
+const L = (ch, name, path, wires, nodes, waves, o = {}) => ({ ch, name, path, wires, nodes, waves, ...o });
+export const SPECS = [
+  // ---- 1 玩具桌：3 关教接线，之后一关一个新零件 ----
+  L(0, '叫醒泡泡机', 'gentle', 2, 'battery@-2.6,3.6 bubble@-1.9,0', 'i4 | i6', { tut: 'connect', tip: '按住电池，拖到打瞌睡的泡泡机', prep: 2.5 }),
+  L(0, '手指一划', 'wave', 1, 'battery@2.9,0.6 bubble@1.2,-5.9 bubble@2.4,3.6', 'i5 | i6 | s5', { tut: 'cut', tip: '只有一根线：划断它，再接到前面去' }),
+  L(0, '冰箱开门', 'ess', 3, 'battery battery bubble fridge bubble', 'i6 | s6 | i6 s5', { tip: '小冰箱吸满电，会把捣蛋鬼冻成冰棒' }),
+  L(0, '穿过棱镜', 'gentle', 4, 'battery battery prism bubble swatter fridge', 'i6 | p3 i4 | p4 s5', { tip: '光球穿过棱镜，威力翻倍；小心脸红跳闸！' }),
+  L(0, '砰！彩纸', 'cee', 4, 'battery battery prism confetti bubble confetti', 'i9 | s8 i5 | p4 i9', { tip: '礼花筒专治扎堆小怪' }),
+  L(0, '橡胶胖墩', 'hook', 5, 'battery battery prism bubble confetti fridge', 'i6 | r2 i4 | r3 s5 | r4', { tip: '小光球会被胖墩弹开，用棱镜升压再打' }),
+  L(0, '果汁杯存钱', 'zig', 5, 'battery battery cup bubble laser confetti', 'i7 | s7 p2 | i6 p4', { tip: '先把电存进果汁杯，再一把接给激光灯' }),
+  L(0, '跷跷板', 'why', 6, 'battery@0,-6.4 battery@0,2.4 switch@0,-2 bubble@-1.5,-4.6 bubble@1.5,-4.6 confetti@-1.2,0.4 confetti@1.2,0.4', 'i6< | i6> | s6< i6> | s6> i6< | p4< s6>', { tip: '点一下跷跷板，电流“咔哒”换边' }),
+  L(0, '仓鼠爱面条', 'wave', 5, 'battery battery prism bubble confetti woofer', 'i6 | h3 i4 | h4 s5 | h5 i6', { tip: '仓鼠会啃断横穿小路的电线' }),
+  L(0, '大魔王打喷嚏', 'ess', 6, 'battery battery prism cup laser bubble fridge confetti', 'i7 | r2 s6 | p3 h3 | K1+i6', { tip: '魔王一喷嚏吹灭一条线，赶紧接回去！' }),
+  // ---- 2 停电夜 ----
+  L(1, '灯一亮就看见', 'gentle', 5, 'battery battery bubble bubble confetti lamp', 'i7 | s7 | i7 p3', { dark: 1, tip: '灯照不到的地方，电器打不着' }),
+  L(1, '低音炮登场', 'cee', 5, 'battery battery prism woofer bubble confetti', 'i8 | p4 i5 | r3 s6', { dark: 1, tip: '低音炮把怪往回推，还能给邻居散热' }),
+  L(1, '幽灵吸管', 'wave', 5, 'battery battery prism swatter bubble fridge', 'i7 | g3 | g4 i5 | g5 s5', { tip: '幽灵会偷喝电线里的光球，用电蚊拍点它' }),
+  L(1, '绊马电线', 'zig', 6, 'battery battery prism prism bubble confetti', 'i8 | h4 | p4 i7 | h5 r3', { tip: '双重增幅的高压线横过小路，谁碰谁焦' }),
+  L(1, '静电蹭蹭', 'hook', 6, 'battery battery prism prism bubble confetti swatter', 'i8 | f4 | f4 s6 | f6 p3', { dark: 1, tip: '静电毛球会把发烫的电器蹭到跳闸' }),
+  L(1, '两头摸黑', 'why', 7, 'battery@0,-6.4 battery@0,1.6 switch@0,-2.4 lamp@-1.6,-5.2 lamp@1.6,-5.2 confetti@-1.4,-0.6 bubble@-1.5,-3.1 confetti@1.4,-0.6 bubble@1.5,-3.1', 'i6< s4> | i7> | p3< s6> | h4< p3>', { dark: 1 }),
+  L(1, '喂饱激光灯', 'ess', 6, 'battery battery prism cup cup laser woofer fridge', 'i8 | r3 | p5 i5 | r5 s6', {}),
+  L(1, '鬼屋后巷', 'cee', 6, 'battery battery prism swatter lamp confetti fridge', 'g3 i5 | g4 f3 | p4 g3 | g6 s7', { dark: 1 }),
+  L(1, '零食大劫案', 'duo', 7, 'battery battery battery prism bubble confetti swatter woofer', 'i8 s4 | h5 i6 | r3 g4 | p5 s8', {}),
+  L(1, '黑夜魔王', 'zig', 7, 'battery battery prism cup laser confetti woofer lamp', 'i8 | g4 s6 | r3 f3 | K1+s8', { dark: 1 }),
+  // ---- 3 旋转大风车 + 混色 ----
+  L(2, '红蓝变紫', 'gentle', 5, 'battery.r battery.b mixer bubble confetti fridge', 'i8 | r3 i5 | p5 s7', { tip: '红＋蓝＝紫电：打中冰住的怪就碎冰四溅' }),
+  L(2, '橙子炸弹', 'cee', 5, 'battery.r battery.y mixer bubble bubble confetti', 'i10 | s10 | i12 r2', { tip: '红＋黄＝橙电：连泡泡都会爆炸' }),
+  L(2, '绿电跳舞', 'wave', 5, 'battery.b battery.y mixer bubble swatter confetti', 'i8 | s9 | p5 g3 | s8 r3', { tip: '蓝＋黄＝绿电：怪物原地跳舞' }),
+  L(2, '风车转转', 'why', 7, 'mill.w@0,-2.2 socket@-1.72,-2.2 socket@1.72,-2.2 cup@0,1.9 bubble@-1.4,-4.6 confetti@1.4,-4.6 confetti@-1.25,0.4 bubble@1.25,0.4', 'i7 | s6< i6> | p4 | s8 i6', { tip: '扇叶转到哪边，哪边就来电' }),
+  L(2, '三色糖果铺', 'ess', 6, 'battery.r battery.b battery.y mixer bubble confetti fridge', 'i8 s4 | r4 | p5 h4 | g4 r3', {}),
+  L(2, '彩色风车', 'ring', 7, 'mill.r-b-@0,-2 socket@-1.75,-2 socket@1.75,-2 mixer@0,0.2 bubble@-1.2,-4.6 confetti@1.2,-4.6 bubble@-0.92,1.65 swatter@0.92,1.65', 'i8 | s8 | r4 i6 | p6 g4', { tip: '两个插座轮流来红电和蓝电' }),
+  L(2, '紫色低音', 'hook', 6, 'battery.r battery.b mixer prism woofer confetti swatter', 'i9 | r4 | f4 p4 | r5 h4', {}),
+  L(2, '双拼披萨', 'duo', 8, 'battery.r battery.b battery.y mixer mixer bubble confetti swatter fridge', 'i10 | s10 h3 | r4 p4 | g5 r4', {}),
+  L(2, '风车攒大招', 'why', 8, 'mill.ww@0,-2.2 socket@-1.72,-2.2 socket@1.72,-2.2 cup@0,0.1 laser@0,2.4 swatter@-1.4,-4.6 swatter@1.4,-4.6 confetti@-1.25,1.3 confetti@1.25,1.3', 'i9 | r3 s6 | p6 | r5 h4', {}),
+  L(2, '彩虹魔王', 'zig', 8, 'battery.r battery.b battery.y mixer cup laser bubble confetti fridge', 'i9 | r4 s6 | g4 p4 | K1+i8 s6', {}),
+  // ---- 4 雷雨 ----
+  L(3, '向天借电', 'gentle', 5, 'rod cup bubble bubble confetti', 'i8 | s7 | i8 p3', { storm: 1, tip: '雷落下来之前，把果汁杯接上避雷针' }),
+  L(3, '两根避雷针', 'cee', 7, 'rod rod cup cup bubble confetti fridge', 'i9 | s8 p2 | p5 i6', { storm: 1 }),
+  L(3, '雷公打鼓', 'wave', 6, 'rod rod cup prism woofer swatter confetti', 'i9 | g4 i4 | r3 s6 | f4 p4', { storm: 1 }),
+  L(3, '黄色闪电', 'ess', 7, 'rod.y battery.r cup mixer bubble confetti swatter', 'i10 | s10 | r4 h3 | g5 p4', { storm: 1 }),
+  L(3, '接住全部的雷', 'zig', 7, 'rod rod cup cup prism laser fridge confetti', 'i9 | r2 i4 | r3 s6 | p6 r2', { storm: 1, bolt: 4 }),
+  L(3, '雨夜摸黑', 'hook', 7, 'rod rod cup lamp bubble confetti swatter', 'i9 | s9 | g5 f3 | p5 i8', { storm: 1, dark: 1 }),
+  L(3, '蓝色惊雷', 'duo', 8, 'rod.b rod.r cup mixer mixer bubble confetti woofer swatter', 'i10 | r4 s6 | h5 p4 | r5 g4', { storm: 1 }),
+  L(3, '雷电绊马索', 'cee', 7, 'rod rod prism prism cup bubble confetti', 'i10 | h6 | p6 | r5 s8', { storm: 1 }),
+  L(3, '左雷右雷', 'why', 8, 'rod@0,-6.4 rod@0,1.8 cup@0,-1.9 switch@0,-4 confetti@-1.5,-2.6 confetti@1.5,-2.6 woofer@-1.5,0.2 bubble@1.5,0.2', 'i6< s6> | p4> i6< | p5 | h5 s10', { storm: 1 }),
+  L(3, '雷雨魔王', 'ess', 8, 'rod rod battery cup cup laser confetti fridge swatter', 'i10 | r4 s6 | g5 f3 | K1+p5', { storm: 1 }),
+  // ---- 5 狂欢节 ----
+  L(4, '只给两根线', 'zig', 2, 'battery@-3.3,-3.2 battery@3.3,1.2 bubble fridge confetti confetti woofer swatter', 'i8 | s8 | p4 i5 | g3 r2', { juggle: 1, tip: '六台电器、两根线：划断、甩过去、再划断' }),
+  L(4, '多米诺串灯', 'gentle', 9, 'battery lamp lamp lamp lamp finale battery bubble confetti', 'i9 | s9 | p5 i6', { noCross: 1, tip: '一笔连亮所有彩灯，点燃终极大烟花' }),
+  L(4, '双重彗星', 'cee', 7, 'battery battery prism prism confetti swatter bubble woofer', 'r4 | p6 s5 | r5 f4 | h6 r3', {}),
+  L(4, '杂耍风车', 'ring', 4, 'mill.w-w@0,-2 socket@-1.75,-2 socket@1.75,-2 cup@0,0.2 confetti@-1.2,-4.6 confetti@1.2,-4.6 bubble@-0.92,1.65 bubble@0.92,1.65', 'i10 | s10 | p6 | g4 s6', { juggle: 1 }),
+  L(4, '七灯长龙', 'wave', 11, 'battery lamp lamp lamp lamp lamp lamp finale battery bubble fridge', 'i10 | s10 | r3 i6 | p7', { noCross: 1 }),
+  L(4, '暗夜混电', 'hook', 7, 'battery.r battery.y battery.b mixer lamp bubble confetti swatter', 'i10 | g5 | r5 s6 | f5 p5', { dark: 1 }),
+  L(4, '全镇大停电', 'duo', 9, 'battery battery rod switch cup prism laser confetti confetti woofer bubble', 'i12 | h5 r3 | p6 g4 | r5 s10', { storm: 1, dark: 1 }),
+  L(4, '一根线的英雄', 'ess', 1, 'battery@0,-2 fridge confetti woofer bubble', 'i5 | s5 | i7 | p3 i3', { juggle: 1, tip: '全场只有一根线。相信你的手指' }),
+  L(4, '最后的彩排', 'zig', 9, 'battery.r battery.b battery.y mixer prism cup laser confetti woofer swatter', 'i10 s5 | r5 f3 | h6 g5 | p7 r4', {}),
+  L(4, '通宵大狂欢', 'why', 12, 'battery.r@0,-6.6 battery.b@0,2.4 mixer@0,-4.6 rod@0,-2.6 cup@0,-0.6 laser@-1.3,1.05 confetti@-1.6,-5.4 swatter@1.6,-5.4 woofer@-1.6,-3 confetti@1.6,-3 fridge@-1.65,-0.6 bubble@1.5,0.4', 'i12 | r5 s8 | g6 f4 | p7 h5 | K1<+K1>+i10', { storm: 1 }),
+];

@@ -1,0 +1,20 @@
+{
+  "name": "power-towers",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "bake": "node tools/bake.mjs",
+    "test": "node --test tools/sim.test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@fontsource/zcool-kuaile": "^5.3.1",
+    "vite": "^6.4.6"
+  }
+}

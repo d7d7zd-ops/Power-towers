@@ -1,0 +1,43 @@
+// 全部合成音：BGM 随醒着的电器数量逐层加入
+const mtof = m => 440 * 2 ** ((m - 69) / 12); export const BPM = 118;
+export class Audio {
+  constructor() { this.muted = false; this.ctx = null; this.layer = 0; this.last = {}; this.t0 = performance.now(); this.menu = true; }
+  unlock() {
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    const c = this.ctx = new A(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.8; const k = c.createDynamicsCompressor(); k.threshold.value = -16; k.ratio.value = 5; this.out.connect(k).connect(c.destination); this.mus = c.createGain(); this.mus.gain.value = 0.34; this.mus.connect(this.out); this.fx = c.createGain(); this.fx.gain.value = 0.55; this.fx.connect(this.out);
+    const n = this.nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.start = c.currentTime + 0.1; this.step = 0; setInterval(() => this.seq(), 60);
+  }
+  setMuted(m) { this.muted = m; if (this.out) this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.02); }
+  pause(p) { if (this.ctx) p ? this.ctx.suspend() : this.ctx.resume(); }
+  beat() { return this.ctx && this.ctx.state === 'running' ? Math.max(0, (this.ctx.currentTime - this.start) * BPM / 60) : (performance.now() - this.t0) / 1000 * BPM / 60; }
+  tone(f, d, o = {}) { const c = this.ctx, t = o.at ?? c.currentTime, s = c.createOscillator(), g = c.createGain(); s.type = o.type || 'sine'; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + (o.slide || d)); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v ?? 0.3, t + (o.a || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(g).connect(o.bus || this.fx); s.start(t); s.stop(t + d + 0.02); }
+  noise(d, o = {}) { const c = this.ctx, t = o.at ?? c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 1; f.frequency.setValueAtTime(o.f || 2000, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + d); g.gain.setValueAtTime(o.v ?? 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f).connect(g).connect(o.bus || this.fx); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02); }
+  seq() {
+    const c = this.ctx; if (c.state !== 'running') return; const S = 60 / BPM / 4; if (this.start + this.step * S < c.currentTime - 0.3) this.step = Math.ceil((c.currentTime - this.start) / S);
+    while (this.start + this.step * S < c.currentTime + 0.16) {
+      const i = this.step++, at = this.start + i * S, b = this.mus, n = i % 16, bar = (i >> 4) % 8, L = this.menu ? 0.65 : this.layer, ch = [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62], [53, 57, 60], [55, 59, 65]][bar];
+      if ([0, 3, 6, 8, 11, 14].includes(n)) this.tone(mtof(ch[(i * 5 + bar) % 3] + 12), 0.22, { type: 'triangle', v: 0.2, at, bus: b }); // 尤克里里
+      if (n % 4 === 2 && L > 0.1) ch.forEach((m, k) => this.tone(mtof(m), 0.11, { type: 'triangle', v: 0.09, at: at + k * 0.008, bus: b }));
+      if (L > 0.2 && (n === 0 || n === 6 || n === 10)) this.tone(mtof(ch[0] - 24 + (n === 10 ? 7 : 0)), 0.26, { type: 'triangle', v: 0.42, at, bus: b });
+      if (L > 0.35 && n % 8 === 0) this.tone(140, 0.16, { to: 46, v: 0.6, at, bus: b }); if (L > 0.45 && n % 8 === 4) this.noise(0.1, { f: 1900, v: 0.24, at, bus: b }); if (L > 0.3 && n % 2 === 0) this.noise(0.03, { f: 9000, type: 'highpass', v: n % 4 === 2 ? 0.13 : 0.06, at, bus: b });
+      if (L > 0.6) { const mel = [7, , 4, , 7, 9, , 12, , 9, 7, , 4, , 2, , 0, , 4, , 7, , 9, 7, , 4, , 2, 0, , , ,][(i + bar * 3) % 32]; if (mel !== undefined && bar % 4 !== 3) this.tone(mtof(72 + mel), 0.17, { type: 'square', v: 0.05, at, bus: b }); }
+    }
+  }
+  sfx(k, p = 0) {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return; const now = this.ctx.currentTime, gap = { eat: 0.05, bubble: 0.05, blow: 0.09, boost: 0.09, mix: 0.12, kill: 0.04, static: 0.12, firework: 0.12, boing: 0.15, sleep: 0.2, wake: 0.04 }[k] ?? 0.03; if (now - (this.last[k] || 0) < gap) return; this.last[k] = now; const T = this.tone.bind(this), N = this.noise.bind(this), pen = [0, 2, 4, 7, 9, 12, 14, 16], r = Math.random();
+    switch (k) {
+      case 'pop': case 'plug': T(260, 0.13, { to: 980, slide: 0.05, v: 0.5 }); if (k === 'pop') [0, 4, 7, 12].forEach((m, i) => T(mtof(76 + m), 0.18, { type: 'triangle', v: 0.18, at: now + 0.05 + i * 0.045 })); break;
+      case 'tick': T(1300, 0.04, { v: 0.2 }); break; case 'snip': N(0.09, { f: 5200, q: 0.7, v: 0.5 }); T(1500, 0.16, { to: 190, type: 'triangle', v: 0.35 }); break; case 'chomp': for (let i = 0; i < 3; i++) N(0.05, { f: 1400, v: 0.5, at: now + i * 0.07 }); T(500, 0.2, { to: 120, v: 0.3, at: now + 0.2 }); break;
+      case 'click': T(900, 0.03, { type: 'square', v: 0.18 }); T(420, 0.06, { type: 'square', v: 0.2, at: now + 0.05 }); break; case 'eat': this.ei = ((this.ei || 0) + 1) % 8; T(mtof(72 + pen[this.ei]), 0.09, { type: 'triangle', v: 0.09 + p * 0.03 }); break;
+      case 'wake': [0, 5, 12].forEach((m, i) => T(mtof(72 + pen[p % 8] + m), 0.13, { type: 'square', v: 0.07, at: now + 0.1 + i * 0.05 })); break; case 'sleep': T(420, 0.35, { to: 170, type: 'triangle', v: 0.2 }); break;
+      case 'boost': T(600 + p * 200, 0.12, { to: 1500 + p * 300, type: 'triangle', v: 0.1 }); break; case 'mix': T(500 + r * 200, 0.14, { to: 1100, v: 0.13 }); break; case 'blow': T(480 + r * 300, 0.07, { to: 1000 + r * 300, v: 0.1 }); break; case 'bubble': T(900 + r * 700, 0.05, { to: 1900, v: 0.09 }); break;
+      case 'freeze': N(0.5, { f: 7000, to: 1800, v: 0.3 }); [19, 24, 28].forEach((m, i) => T(mtof(72 + m), 0.3, { v: 0.09, at: now + i * 0.04 })); break; case 'launch': T(180, 0.2, { to: 620, v: 0.4 }); N(0.12, { f: 900, v: 0.4 }); break; case 'boom': T(170, 0.3, { to: 42, v: 0.75 }); N(0.35, { f: 2400, to: 500, v: 0.4 }); break;
+      case 'bass': T(95, 0.6, { to: 34, v: 1 }); T(190, 0.25, { to: 60, type: 'triangle', v: 0.4 }); break; case 'zap': for (let i = 0; i < 4; i++) T(300 + Math.random() * 1500, 0.05, { type: 'sawtooth', v: 0.13, at: now + i * 0.03 }); N(0.16, { f: 5000, v: 0.3 }); break; case 'static': N(0.05, { f: 6000, v: 0.2 }); break;
+      case 'laser': [0, 7, 12, 19].forEach(m => T(mtof(48 + m), 1.5, { type: 'sawtooth', to: mtof(50 + m), v: 0.13 })); N(1.3, { f: 3000, to: 900, v: 0.25 }); T(70, 1.2, { to: 40, v: 0.6 }); break; case 'trip': N(0.25, { f: 1500, to: 200, v: 0.7 }); T(320, 0.6, { to: 50, type: 'square', v: 0.2 }); break;
+      case 'boing': T(150, 0.2, { to: 340, type: 'triangle', v: 0.35 }); T(340, 0.16, { to: 160, type: 'triangle', v: 0.25, at: now + 0.12 }); break; case 'slurp': T(300, 0.24, { to: 900, type: 'sawtooth', v: 0.06 }); N(0.22, { f: 1200, to: 3000, v: 0.14 }); break; case 'ahh': T(210, 0.95, { to: 430, type: 'sawtooth', v: 0.1, a: 0.2 }); break; case 'sneeze': N(0.45, { f: 2600, to: 400, v: 0.9 }); T(480, 0.4, { to: 90, type: 'sawtooth', v: 0.3 }); break;
+      case 'thunder': N(1.3, { f: 900, to: 70, q: 0.4, v: 1 }); T(60, 1, { to: 28, v: 0.8 }); break; case 'kill': T(mtof(79 + pen[(r * 5) | 0]), 0.12, { type: 'square', v: 0.08 }); T(700, 0.1, { to: 1700, v: 0.16 }); break; case 'bosskill': T(200, 1, { to: 30, v: 0.9 }); N(0.9, { f: 3000, to: 200, v: 0.6 }); [0, 4, 7, 12, 16, 19, 24].forEach((m, i) => T(mtof(67 + m), 0.4, { type: 'square', v: 0.09, at: now + 0.2 + i * 0.07 })); break;
+      case 'steal': [0, -3, -6].forEach((m, i) => T(mtof(67 + m), 0.2, { type: 'square', v: 0.15, at: now + i * 0.12 })); break; case 'wave': [0, 0, 7].forEach((m, i) => T(mtof(67 + m), 0.14, { type: 'square', v: 0.08, at: now + i * 0.11 })); break; case 'firework': T(500, 0.16, { to: 1600, v: 0.06 }); N(0.35, { f: 3000, to: 700, v: 0.2, at: now + 0.14 }); break;
+      case 'win': [0, 4, 7, 12, 7, 12, 16, 19].forEach((m, i) => T(mtof(72 + m), 0.24, { type: 'square', v: 0.1, at: now + i * 0.09 })); break; case 'lose': [7, 4, 2, -1, -5].forEach((m, i) => T(mtof(60 + m), 0.35, { type: 'triangle', v: 0.3, at: now + i * 0.17 })); break; case 'star': T(mtof(84 + p * 4), 0.4, { type: 'triangle', v: 0.3 }); T(mtof(91 + p * 4), 0.4, { v: 0.15, at: now + 0.05 }); break; case 'no': T(190, 0.13, { type: 'square', v: 0.12 }); T(150, 0.16, { type: 'square', v: 0.12, at: now + 0.09 }); break; case 'ui': T(700, 0.07, { to: 1100, v: 0.22 }); break;
+    }
+  }
+}
